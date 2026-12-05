@@ -4,4 +4,30 @@
     <string name="toggle_on">Activat</string>
     <string name="toggle_off">Dezactivat</string>
     <string name="open_component_gallery">Galerie componente</string>
+
+    <string name="home_search_placeholder">Caută documente</string>
+    <string name="home_clear_search">Șterge căutarea</string>
+    <string name="home_scan_fab">Scanează</string>
+    <string name="home_empty_title">Niciun document scanat</string>
+    <string name="home_empty_subtitle">Apasă pe Scanează pentru a crea primul tău document PDF.</string>
+    <string name="home_search_empty_title">Niciun rezultat</string>
+    <string name="home_search_empty_subtitle">Încearcă un alt termen de căutare.</string>
+    <string name="home_action_rename">Redenumește</string>
+    <string name="home_action_delete">Șterge</string>
+    <string name="home_rename_title">Redenumește documentul</string>
+    <string name="home_rename_label">Nume document</string>
+    <string name="home_rename_placeholder">Introdu un nume</string>
+    <string name="home_delete_title">Ștergi documentul?</string>
+    <string name="home_delete_message">„%1$s” și toate paginile lui vor fi șterse definitiv.</string>
+    <string name="home_scan_coming_soon">Scanarea va fi disponibilă în etapa următoare.</string>
+    <string name="home_document_preview_cd">Prima pagină a documentului %1$s</string>
+    <string name="action_cancel">Anulează</string>
+    <string name="action_save">Salvează</string>
+    <string name="action_delete">Șterge</string>
+
+    <plurals name="page_count">
+        <item quantity="one">%d pagină</item>
+        <item quantity="few">%d pagini</item>
+        <item quantity="other">%d pagini</item>
+    </plurals>
 </resources>

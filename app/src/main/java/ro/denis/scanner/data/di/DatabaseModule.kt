@@ -9,6 +9,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import ro.denis.scanner.data.local.ScannerDatabase
 import ro.denis.scanner.data.local.dao.DocumentDao
+import ro.denis.scanner.data.local.dao.PageDao
 import javax.inject.Singleton
 
 /** Hilt module providing the Room database and DAOs. */
@@ -23,8 +24,13 @@ object DatabaseModule {
         context,
         ScannerDatabase::class.java,
         "scanner.db",
-    ).build()
+    )
+        .fallbackToDestructiveMigration(dropAllTables = true)
+        .build()
 
     @Provides
     fun provideDocumentDao(database: ScannerDatabase): DocumentDao = database.documentDao()
+
+    @Provides
+    fun providePageDao(database: ScannerDatabase): PageDao = database.pageDao()
 }

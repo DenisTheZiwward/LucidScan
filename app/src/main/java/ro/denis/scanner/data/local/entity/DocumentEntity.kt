@@ -8,7 +8,10 @@ import androidx.room.PrimaryKey
 data class DocumentEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
-    val title: String,
+    val name: String,
     val createdAt: Long,
     val updatedAt: Long,
+    val pageCount: Int = 0,
+    val pdfUri: String? = null,
+    val thumbnailPath: String? = null,
 )

@@ -72,6 +72,7 @@ dependencies {
 
     implementation(libs.haze)
     implementation(libs.haze.blur)
+    implementation(libs.coil.compose)
 
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
@@ -85,4 +86,7 @@ dependencies {
     ksp(libs.room.compiler)
 
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

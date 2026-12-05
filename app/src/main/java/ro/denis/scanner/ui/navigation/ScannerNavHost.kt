@@ -7,7 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import ro.denis.scanner.BuildConfig
-import ro.denis.scanner.ui.home.HomeScreen
+import ro.denis.scanner.ui.home.HomeRoute
 
 /** Top-level navigation graph for Scanner. */
 @Composable
@@ -21,7 +21,7 @@ fun ScannerNavHost(
         modifier = modifier,
     ) {
         composable(ScannerRoute.HOME) {
-            HomeScreen(
+            HomeRoute(
                 onOpenComponentGallery = if (BuildConfig.DEBUG) {
                     { navController.navigate(ScannerRoute.COMPONENT_GALLERY) }
                 } else {

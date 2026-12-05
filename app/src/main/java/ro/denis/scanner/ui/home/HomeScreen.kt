@@ -3,65 +3,459 @@ package ro.denis.scanner.ui.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 import ro.denis.scanner.R
+import ro.denis.scanner.domain.model.Document
+import ro.denis.scanner.ui.components.GlassBottomSheet
 import ro.denis.scanner.ui.components.GlassButton
 import ro.denis.scanner.ui.components.GlassButtonVariant
+import ro.denis.scanner.ui.components.GlassFab
+import ro.denis.scanner.ui.components.GlassIconButton
+import ro.denis.scanner.ui.components.GlassSurface
+import ro.denis.scanner.ui.components.GlassTextField
 import ro.denis.scanner.ui.components.LiquidGlassContainer
+import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.ScannerTheme
 
-/** Placeholder home screen over the Liquid Glass atmospheric backdrop. */
+/** Stateful route composable connecting [HomeViewModel] to [HomeScreen]. */
+@Composable
+fun HomeRoute(
+    modifier: Modifier = Modifier,
+    viewModel: HomeViewModel = hiltViewModel(),
+    onOpenComponentGallery: (() -> Unit)? = null,
+    onDocumentClick: (Document) -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val scanComingSoon = stringResource(R.string.home_scan_coming_soon)
+
+    HomeScreen(
+        uiState = uiState,
+        snackbarHostState = snackbarHostState,
+        onSearchQueryChange = viewModel::onSearchQueryChange,
+        onDocumentClick = onDocumentClick,
+        onDocumentLongPress = viewModel::onDocumentLongPress,
+        onDismissMenu = viewModel::onDismissMenu,
+        onRequestRename = viewModel::onRequestRename,
+        onConfirmRename = viewModel::onConfirmRename,
+        onDismissRename = viewModel::onDismissRename,
+        onRequestDelete = viewModel::onRequestDelete,
+        onConfirmDelete = viewModel::onConfirmDelete,
+        onDismissDelete = viewModel::onDismissDelete,
+        onScanClick = {
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(scanComingSoon)
+            }
+        },
+        onOpenComponentGallery = onOpenComponentGallery,
+        modifier = modifier,
+    )
+}
+
+/** Stateless Home screen displaying the Liquid Glass document grid, search, and empty state. */
 @Composable
 fun HomeScreen(
+    uiState: HomeUiState,
+    onSearchQueryChange: (String) -> Unit,
+    onDocumentClick: (Document) -> Unit,
+    onDocumentLongPress: (Document) -> Unit,
+    onDismissMenu: () -> Unit,
+    onRequestRename: (Document) -> Unit,
+    onConfirmRename: (String) -> Unit,
+    onDismissRename: () -> Unit,
+    onRequestDelete: (Document) -> Unit,
+    onConfirmDelete: () -> Unit,
+    onDismissDelete: () -> Unit,
+    onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onOpenComponentGallery: (() -> Unit)? = null,
 ) {
-    LiquidGlassContainer(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    LiquidGlassContainer(modifier = modifier.fillMaxSize()) { hazeState ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = hazeState, zIndex = 1f),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = statusBarTop + 20.dp,
+                    bottom = navBarBottom + 124.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (onOpenComponentGallery != null) {
-                    GlassButton(
-                        text = stringResource(R.string.open_component_gallery),
-                        onClick = onOpenComponentGallery,
-                        variant = GlassButtonVariant.Secondary,
-                        icon = Icons.Rounded.Palette,
+                item(
+                    key = "home_header",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.displayMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (onOpenComponentGallery != null) {
+                            GlassIconButton(
+                                icon = Icons.Rounded.Palette,
+                                contentDescription = stringResource(R.string.open_component_gallery),
+                                onClick = onOpenComponentGallery,
+                            )
+                        }
+                    }
+                }
+
+                item(
+                    key = "home_search",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    GlassTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = stringResource(R.string.home_search_placeholder),
+                        leadingIcon = Icons.Rounded.Search,
+                        trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                            {
+                                GlassIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.home_clear_search),
+                                    onClick = { onSearchQueryChange("") },
+                                    size = 32.dp,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     )
+                }
+
+                if (!uiState.isLoading && uiState.documents.isEmpty()) {
+                    item(
+                        key = "home_empty",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        HomeEmptyState(
+                            isSearchActive = uiState.searchQuery.isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 48.dp),
+                        )
+                    }
+                } else {
+                    items(
+                        items = uiState.documents,
+                        key = { it.id },
+                    ) { document ->
+                        DocumentCard(
+                            document = document,
+                            onClick = { onDocumentClick(document) },
+                            onLongClick = { onDocumentLongPress(document) },
+                        )
+                    }
+                }
+            }
+
+            // Floating bottom-center Scan FAB
+            GlassFab(
+                text = stringResource(R.string.home_scan_fab),
+                icon = Icons.Rounded.DocumentScanner,
+                onClick = onScanClick,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
+            )
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 96.dp),
+            ) { data ->
+                GlassSurface(cornerRadius = 20.dp) {
+                    Text(
+                        text = data.visuals.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
+            // Long-press action sheet (Rename / Delete)
+            val menuDoc = uiState.menuDocument
+            GlassBottomSheet(
+                visible = menuDoc != null,
+                onDismissRequest = onDismissMenu,
+                title = menuDoc?.name,
+            ) {
+                if (menuDoc != null) {
+                    GlassButton(
+                        text = stringResource(R.string.home_action_rename),
+                        onClick = { onRequestRename(menuDoc) },
+                        icon = Icons.Rounded.Edit,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.home_action_delete),
+                        onClick = { onRequestDelete(menuDoc) },
+                        icon = Icons.Rounded.DeleteOutline,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Rename bottom sheet
+            val renameDoc = uiState.renameDocument
+            var draftName by remember(renameDoc?.id) {
+                mutableStateOf(renameDoc?.name.orEmpty())
+            }
+            LaunchedEffect(renameDoc?.id) {
+                draftName = renameDoc?.name.orEmpty()
+            }
+            GlassBottomSheet(
+                visible = renameDoc != null,
+                onDismissRequest = onDismissRename,
+                title = stringResource(R.string.home_rename_title),
+            ) {
+                GlassTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    label = stringResource(R.string.home_rename_label),
+                    placeholder = stringResource(R.string.home_rename_placeholder),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (draftName.trim().isNotEmpty()) {
+                                onConfirmRename(draftName)
+                            }
+                        },
+                    ),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismissRename,
+                        variant = GlassButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.action_save),
+                        onClick = { onConfirmRename(draftName) },
+                        variant = GlassButtonVariant.Primary,
+                        enabled = draftName.trim().isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Delete confirmation bottom sheet
+            val deleteDoc = uiState.deleteDocument
+            GlassBottomSheet(
+                visible = deleteDoc != null,
+                onDismissRequest = onDismissDelete,
+                title = stringResource(R.string.home_delete_title),
+            ) {
+                if (deleteDoc != null) {
+                    Text(
+                        text = stringResource(R.string.home_delete_message, deleteDoc.name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = onDismissDelete,
+                            variant = GlassButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassButton(
+                            text = stringResource(R.string.action_delete),
+                            onClick = onConfirmDelete,
+                            variant = GlassButtonVariant.Primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun HomeEmptyState(
+    isSearchActive: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    GlassSurface(
+        modifier = modifier,
+        cornerRadius = 28.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            GlassSurface(
+                modifier = Modifier.size(84.dp),
+                cornerRadius = 42.dp,
+                tintColor = ScannerColors.ElectricCyan.copy(alpha = 0.14f),
+                borderColor = ScannerColors.ElectricCyan.copy(alpha = 0.35f),
+            ) {
+                Icon(
+                    imageVector = if (isSearchActive) {
+                        Icons.Rounded.SearchOff
+                    } else {
+                        Icons.Rounded.DocumentScanner
+                    },
+                    contentDescription = null,
+                    tint = ScannerColors.ElectricCyan,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(38.dp),
+                )
+            }
+            Text(
+                text = stringResource(
+                    if (isSearchActive) R.string.home_search_empty_title else R.string.home_empty_title,
+                ),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(
+                    if (isSearchActive) {
+                        R.string.home_search_empty_subtitle
+                    } else {
+                        R.string.home_empty_subtitle
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
-private fun HomeScreenPreview() {
+private fun HomeScreenPopulatedPreview() {
+    val now = 1_765_000_000_000L
     ScannerTheme {
-        HomeScreen(onOpenComponentGallery = {})
+        HomeScreen(
+            uiState = HomeUiState(
+                isLoading = false,
+                documents = listOf(
+                    Document(1L, "Contract închiriere", now, now, 5, null, null),
+                    Document(2L, "Factură utilități Q4", now, now, 2, null, null),
+                    Document(3L, "Chitanță service auto", now, now, 1, null, null),
+                ),
+            ),
+            onSearchQueryChange = {},
+            onDocumentClick = {},
+            onDocumentLongPress = {},
+            onDismissMenu = {},
+            onRequestRename = {},
+            onConfirmRename = {},
+            onDismissRename = {},
+            onRequestDelete = {},
+            onConfirmDelete = {},
+            onDismissDelete = {},
+            onScanClick = {},
+            onOpenComponentGallery = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun HomeScreenEmptyPreview() {
+    ScannerTheme {
+        HomeScreen(
+            uiState = HomeUiState(isLoading = false, documents = emptyList()),
+            onSearchQueryChange = {},
+            onDocumentClick = {},
+            onDocumentLongPress = {},
+            onDismissMenu = {},
+            onRequestRename = {},
+            onConfirmRename = {},
+            onDismissRename = {},
+            onRequestDelete = {},
+            onConfirmDelete = {},
+            onDismissDelete = {},
+            onScanClick = {},
+        )
     }
 }
