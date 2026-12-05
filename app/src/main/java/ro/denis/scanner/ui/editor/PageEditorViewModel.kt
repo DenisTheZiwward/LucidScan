@@ -3,6 +3,7 @@ package ro.denis.scanner.ui.editor
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.core.net.toUri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
@@ -27,11 +28,17 @@ import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
+import ro.denis.scanner.domain.model.PdfExportOptions
+import ro.denis.scanner.domain.model.PdfPageSize
+import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
+import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
 import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
 import ro.denis.scanner.processing.filters.PageFilterProcessor
+import ro.denis.scanner.processing.pdf.FileNameValidationError
+import ro.denis.scanner.processing.pdf.PdfFileNameValidator
 import ro.denis.scanner.ui.navigation.ScannerRoute
 import java.io.File
 import javax.inject.Inject
@@ -39,9 +46,15 @@ import javax.inject.Inject
 /** One-shot events emitted by [PageEditorViewModel]. */
 sealed interface PageEditorEvent {
     data class ShowMessage(@param:StringRes val messageResId: Int) : PageEditorEvent
+    data class ShowFormattedMessage(
+        @param:StringRes val messageResId: Int,
+        val formatArg: String,
+    ) : PageEditorEvent
+
     data class ShowUndoDelete(val restoredPosition: Int) : PageEditorEvent
     data object DismissUndoSnackbar : PageEditorEvent
     data class ScrollToPage(val index: Int) : PageEditorEvent
+    data class SharePdf(val uri: Uri, val displayFileName: String) : PageEditorEvent
     data object NavigateBack : PageEditorEvent
 }
 
@@ -55,9 +68,21 @@ private data class FilterUiStateSlice(
     val progressTotal: Int = 0,
 )
 
+private data class ExportUiStateSlice(
+    val showSheet: Boolean = false,
+    val fileName: String = "",
+    val fileNameError: FileNameValidationError? = null,
+    val pageSize: PdfPageSize = PdfPageSize.A4,
+    val quality: PdfQuality = PdfQuality.MEDIUM,
+    val estimatedSizeBytes: Long? = null,
+    val isExporting: Boolean = false,
+    val progressDone: Int = 0,
+    val progressTotal: Int = 0,
+)
+
 /**
- * ViewModel managing page rotation, recropping, deletion with 5s Undo, appending, renaming, and
- * OpenCV filter previews/application.
+ * ViewModel managing page rotation, recropping, deletion with 5s Undo, appending, renaming,
+ * OpenCV filter previews/application, and offline PDF export.
  */
 @HiltViewModel
 class PageEditorViewModel @Inject constructor(
@@ -67,6 +92,7 @@ class PageEditorViewModel @Inject constructor(
     private val replacePageFromScanUseCase: ReplacePageFromScanUseCase,
     private val filterProcessor: PageFilterProcessor,
     private val applyPageFilterUseCase: ApplyPageFilterUseCase,
+    private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
 ) : ViewModel() {
 
     val documentId: Long = checkNotNull(
@@ -77,6 +103,7 @@ class PageEditorViewModel @Inject constructor(
     private val showRenameSheet = MutableStateFlow(false)
     private val showDeleteDocumentSheet = MutableStateFlow(false)
     private val filterState = MutableStateFlow(FilterUiStateSlice())
+    private val exportState = MutableStateFlow(ExportUiStateSlice())
 
     private val _events = MutableSharedFlow<PageEditorEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<PageEditorEvent> = _events.asSharedFlow()
@@ -85,6 +112,8 @@ class PageEditorViewModel @Inject constructor(
     private var undoExpiryJob: Job? = null
     private var previewJob: Job? = null
     private var applyFilterJob: Job? = null
+    private var estimateJob: Job? = null
+    private var exportJob: Job? = null
     private var cachedPreviewKey: String? = null
     private var rawPreviewBitmaps: Map<FilterType, Bitmap> = emptyMap()
 
@@ -95,6 +124,7 @@ class PageEditorViewModel @Inject constructor(
         showRenameSheet,
         showDeleteDocumentSheet,
         filterState,
+        exportState,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val document = values[0] as Document?
@@ -104,6 +134,7 @@ class PageEditorViewModel @Inject constructor(
         val renameVisible = values[3] as Boolean
         val deleteVisible = values[4] as Boolean
         val filters = values[5] as FilterUiStateSlice
+        val export = values[6] as ExportUiStateSlice
 
         PageEditorUiState(
             document = document,
@@ -119,6 +150,15 @@ class PageEditorViewModel @Inject constructor(
             isApplyingFilter = filters.isApplying,
             filterProgressDone = filters.progressDone,
             filterProgressTotal = filters.progressTotal,
+            showExportSheet = export.showSheet,
+            exportFileName = export.fileName,
+            exportFileNameError = export.fileNameError,
+            exportPageSize = export.pageSize,
+            exportQuality = export.quality,
+            estimatedPdfSizeBytes = export.estimatedSizeBytes,
+            isExporting = export.isExporting,
+            exportProgressDone = export.progressDone,
+            exportProgressTotal = export.progressTotal,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -328,6 +368,155 @@ class PageEditorViewModel @Inject constructor(
         _events.tryEmit(PageEditorEvent.ShowMessage(messageResId))
     }
 
+    fun onOpenExport() {
+        val current = uiState.value
+        if (current.pages.isEmpty()) return
+        val initialName = current.document?.name.orEmpty()
+        val quality = exportState.value.quality
+        exportState.value = exportState.value.copy(
+            showSheet = true,
+            fileName = initialName,
+            fileNameError = PdfFileNameValidator.validate(initialName),
+            estimatedSizeBytes = null,
+        )
+        refreshEstimatedSize(current.pages, quality)
+    }
+
+    fun onDismissExport() {
+        if (exportState.value.isExporting) return
+        estimateJob?.cancel()
+        exportState.value = exportState.value.copy(showSheet = false)
+    }
+
+    fun onExportFileNameChanged(newName: String) {
+        exportState.value = exportState.value.copy(
+            fileName = newName,
+            fileNameError = PdfFileNameValidator.validate(newName),
+        )
+    }
+
+    fun onExportPageSizeSelected(pageSize: PdfPageSize) {
+        exportState.value = exportState.value.copy(pageSize = pageSize)
+    }
+
+    fun onExportQualitySelected(quality: PdfQuality) {
+        if (exportState.value.quality == quality) return
+        exportState.value = exportState.value.copy(
+            quality = quality,
+            estimatedSizeBytes = null,
+        )
+        refreshEstimatedSize(uiState.value.pages, quality)
+    }
+
+    fun onSavePdf() {
+        launchExport(share = false)
+    }
+
+    fun onSharePdf() {
+        launchExport(share = true)
+    }
+
+    fun onStoragePermissionDenied() {
+        _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_permission_denied))
+    }
+
+    private fun refreshEstimatedSize(
+        pages: List<Page>,
+        quality: PdfQuality,
+    ) {
+        estimateJob?.cancel()
+        if (pages.isEmpty()) {
+            exportState.value = exportState.value.copy(estimatedSizeBytes = 0L)
+            return
+        }
+        estimateJob = viewModelScope.launch {
+            val estimate = exportDocumentPdfUseCase.estimateSizeBytes(pages, quality)
+            exportState.value = exportState.value.copy(estimatedSizeBytes = estimate)
+        }
+    }
+
+    private fun launchExport(share: Boolean) {
+        val currentExport = exportState.value
+        val pages = uiState.value.pages
+        if (currentExport.isExporting || pages.isEmpty()) return
+
+        val validationError = PdfFileNameValidator.validate(currentExport.fileName)
+        if (validationError != null) {
+            exportState.value = currentExport.copy(fileNameError = validationError)
+            return
+        }
+
+        val options = PdfExportOptions(
+            pageSize = currentExport.pageSize,
+            quality = currentExport.quality,
+        )
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch {
+            exportState.value = exportState.value.copy(
+                isExporting = true,
+                progressDone = 0,
+                progressTotal = pages.size,
+            )
+            val progressCallback: (Int, Int) -> Unit = { done, total ->
+                exportState.value = exportState.value.copy(
+                    progressDone = done,
+                    progressTotal = total,
+                )
+            }
+            val result = if (share) {
+                exportDocumentPdfUseCase.sharePdf(
+                    documentId = documentId,
+                    pages = pages,
+                    rawName = currentExport.fileName,
+                    options = options,
+                    onProgress = progressCallback,
+                )
+            } else {
+                exportDocumentPdfUseCase.savePdf(
+                    documentId = documentId,
+                    pages = pages,
+                    rawName = currentExport.fileName,
+                    options = options,
+                    onProgress = progressCallback,
+                )
+            }
+
+            result.fold(
+                onSuccess = { exported ->
+                    exportState.value = exportState.value.copy(
+                        isExporting = false,
+                        showSheet = false,
+                        progressDone = 0,
+                        progressTotal = 0,
+                    )
+                    if (share) {
+                        _events.tryEmit(
+                            PageEditorEvent.SharePdf(
+                                uri = exported.uri.toUri(),
+                                displayFileName = exported.displayFileName,
+                            ),
+                        )
+                    } else {
+                        _events.tryEmit(
+                            PageEditorEvent.ShowFormattedMessage(
+                                messageResId = R.string.export_saved_message,
+                                formatArg = exported.displayFileName,
+                            ),
+                        )
+                    }
+                },
+                onFailure = {
+                    exportState.value = exportState.value.copy(
+                        isExporting = false,
+                        progressDone = 0,
+                        progressTotal = 0,
+                    )
+                    _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_error))
+                },
+            )
+        }
+    }
+
     private suspend fun flushPendingDeletedPage() {
         undoExpiryJob?.cancel()
         undoExpiryJob = null
@@ -340,6 +529,8 @@ class PageEditorViewModel @Inject constructor(
         undoExpiryJob?.cancel()
         previewJob?.cancel()
         applyFilterJob?.cancel()
+        estimateJob?.cancel()
+        exportJob?.cancel()
         rawPreviewBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
         rawPreviewBitmaps = emptyMap()
         val stale = pendingDeletedPage

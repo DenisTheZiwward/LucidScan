@@ -72,8 +72,29 @@
     <string name="editor_delete_last_title">Ștergi documentul?</string>
     <string name="editor_delete_last_message">Aceasta este ultima pagină din „%1$s”. Dacă o ștergi, întregul document va fi eliminat definitiv.</string>
 
-    <string name="export_stub_title">Exportă PDF</string>
-    <string name="export_stub_hint">Exportul PDF și partajarea vor fi disponibile în etapa următoare.</string>
+    <string name="export_sheet_title">Exportă PDF</string>
+    <string name="export_file_name_label">Nume fișier</string>
+    <string name="export_file_name_placeholder">Introdu un nume</string>
+    <string name="export_name_error_empty">Introdu un nume pentru fișier.</string>
+    <string name="export_name_error_illegal">Caractere nepermise: \\ / : * ? \" &lt; &gt; |</string>
+    <string name="export_name_error_too_long">Numele fișierului este prea lung.</string>
+    <string name="export_page_size_label">Dimensiune pagină</string>
+    <string name="export_size_a4">A4</string>
+    <string name="export_size_letter">Letter</string>
+    <string name="export_size_auto">Auto</string>
+    <string name="export_quality_label">Calitate</string>
+    <string name="export_quality_small">Mică</string>
+    <string name="export_quality_medium">Medie</string>
+    <string name="export_quality_large">Mare</string>
+    <string name="export_estimating_size">Se estimează…</string>
+    <string name="export_action_save">Salvează</string>
+    <string name="export_action_share">Trimite</string>
+    <string name="export_generating_progress">Se generează PDF (%1$d / %2$d)…</string>
+    <string name="export_saved_message">Salvat în Documents/Scanner/%1$s</string>
+    <string name="export_error">Nu am putut genera fișierul PDF. Încearcă din nou.</string>
+    <string name="export_permission_denied">Permisiunea de stocare este necesară pentru a salva PDF-ul pe Android 8–9.</string>
+    <string name="export_share_chooser_title">Trimite PDF</string>
+    <string name="export_share_unavailable">Nu a fost găsită nicio aplicație pentru a trimite fișierul PDF.</string>
 
     <plurals name="page_count">
         <item quantity="one">%d pagină</item>

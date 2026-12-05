@@ -31,13 +31,23 @@ import ro.denis.scanner.data.storage.DocumentFileStore
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
+import ro.denis.scanner.domain.model.PdfExportOptions
+import ro.denis.scanner.domain.model.PdfExportResult
+import ro.denis.scanner.domain.model.PdfPageSize
+import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.repository.PdfExportDestination
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
+import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
 import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
 import ro.denis.scanner.processing.filters.PageFilterProcessor
+import ro.denis.scanner.processing.pdf.FileNameValidationError
+import ro.denis.scanner.processing.pdf.PdfGenerator
 import ro.denis.scanner.ui.navigation.ScannerRoute
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PageEditorViewModelTest {
@@ -48,6 +58,8 @@ class PageEditorViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var repository: FakeDocumentRepository
     private lateinit var fileStore: DocumentFileStore
+    private lateinit var fakePdfDestination: FakePdfExportDestination
+    private lateinit var fakePdfGenerator: FakePdfGenerator
     private lateinit var viewModel: PageEditorViewModel
     private lateinit var page1Original: File
     private lateinit var page2Original: File
@@ -76,6 +88,8 @@ class PageEditorViewModelTest {
         )
         val dummyContext = ContextWrapper(null)
         val fakeFilterProcessor = FakePageFilterProcessor()
+        fakePdfGenerator = FakePdfGenerator()
+        fakePdfDestination = FakePdfExportDestination()
         viewModel = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
@@ -87,6 +101,11 @@ class PageEditorViewModelTest {
                 fileStore,
                 fakeFilterProcessor,
                 testDispatcher,
+            ),
+            exportDocumentPdfUseCase = ExportDocumentPdfUseCase(
+                repository = repository,
+                pdfGenerator = fakePdfGenerator,
+                exportDestination = fakePdfDestination,
             ),
         )
     }
@@ -227,6 +246,107 @@ class PageEditorViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `open export prefills name, validates illegal characters, and updates estimate on quality change`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onOpenExport()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.showExportSheet)
+        assertEquals("Contract", viewModel.uiState.value.exportFileName)
+        assertNull(viewModel.uiState.value.exportFileNameError)
+        assertEquals(PdfPageSize.A4, viewModel.uiState.value.exportPageSize)
+        assertEquals(PdfQuality.MEDIUM, viewModel.uiState.value.exportQuality)
+        assertEquals(1_500_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
+
+        viewModel.onExportFileNameChanged("Bad/Name")
+        advanceUntilIdle()
+        assertEquals(FileNameValidationError.ILLEGAL_CHARS, viewModel.uiState.value.exportFileNameError)
+
+        viewModel.onExportQualitySelected(PdfQuality.LARGE)
+        advanceUntilIdle()
+        assertEquals(2_800_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `renaming before export saves renamed pdf file and persists pdfUri on Document`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        val events = mutableListOf<PageEditorEvent>()
+        val eventJob = launch { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        viewModel.onOpenExport()
+        advanceUntilIdle()
+        viewModel.onExportFileNameChanged("  Contract_Semnat ")
+        viewModel.onExportPageSizeSelected(PdfPageSize.LETTER)
+        viewModel.onSavePdf()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.showExportSheet)
+        assertEquals(listOf("Contract_Semnat.pdf"), fakePdfDestination.savedNames)
+        assertEquals("content://media/external/file/99", viewModel.uiState.value.document?.pdfUri)
+        assertEquals(PdfPageSize.LETTER, fakePdfGenerator.lastOptions?.pageSize)
+        assertTrue(
+            events.any {
+                it is PageEditorEvent.ShowFormattedMessage && it.formatArg == "Contract_Semnat.pdf"
+            },
+        )
+
+        eventJob.cancel()
+        collectJob.cancel()
+    }
+
+    private class FakePdfGenerator : PdfGenerator {
+        var lastOptions: PdfExportOptions? = null
+
+        override suspend fun estimateSizeBytes(pages: List<Page>, quality: PdfQuality): Long =
+            when (quality) {
+                PdfQuality.SMALL -> 800_000L
+                PdfQuality.MEDIUM -> 1_500_000L
+                PdfQuality.LARGE -> 2_800_000L
+            }
+
+        override suspend fun generatePdf(
+            pages: List<Page>,
+            options: PdfExportOptions,
+            outputStream: OutputStream,
+            onProgress: (Int, Int) -> Unit,
+        ): Long {
+            lastOptions = options
+            val bytes = "%PDF-1.4\n%%EOF\n".toByteArray()
+            outputStream.write(bytes)
+            onProgress(pages.size, pages.size)
+            return bytes.size.toLong()
+        }
+    }
+
+    private class FakePdfExportDestination : PdfExportDestination {
+        val savedNames = mutableListOf<String>()
+
+        override suspend fun writeToPublicDocuments(
+            pdfFileName: String,
+            writer: suspend (OutputStream) -> Long,
+        ): PdfExportResult {
+            savedNames += pdfFileName
+            val buffer = ByteArrayOutputStream()
+            val size = writer(buffer)
+            return PdfExportResult("content://media/external/file/99", pdfFileName, size)
+        }
+
+        override suspend fun writeToShareCache(
+            pdfFileName: String,
+            writer: suspend (OutputStream) -> Long,
+        ): PdfExportResult {
+            val buffer = ByteArrayOutputStream()
+            val size = writer(buffer)
+            return PdfExportResult("content://ro.denis.scanner.fileprovider/shared_pdfs/$pdfFileName", pdfFileName, size)
+        }
+    }
+
     private class FakePageFilterProcessor : PageFilterProcessor {
         override suspend fun generatePreviews(
             sourceFile: File,
@@ -340,7 +460,11 @@ class PageEditorViewModelTest {
 
         override suspend fun reorderPages(documentId: Long, orderedPageIds: List<Long>) = Unit
 
-        override suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?) = Unit
+        override suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?) {
+            documents.value = documents.value.map {
+                if (it.id == documentId) it.copy(pdfUri = pdfUri) else it
+            }
+        }
 
         override suspend fun updateThumbnailPath(documentId: Long, thumbnailPath: String?) = Unit
 

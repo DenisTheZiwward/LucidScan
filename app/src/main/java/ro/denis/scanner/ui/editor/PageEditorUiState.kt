@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
+import ro.denis.scanner.domain.model.PdfPageSize
+import ro.denis.scanner.domain.model.PdfQuality
+import ro.denis.scanner.processing.pdf.FileNameValidationError
 
 /** UI state for the interactive Page Editor screen. */
 @Immutable
@@ -22,4 +25,13 @@ data class PageEditorUiState(
     val isApplyingFilter: Boolean = false,
     val filterProgressDone: Int = 0,
     val filterProgressTotal: Int = 0,
+    val showExportSheet: Boolean = false,
+    val exportFileName: String = "",
+    val exportFileNameError: FileNameValidationError? = null,
+    val exportPageSize: PdfPageSize = PdfPageSize.A4,
+    val exportQuality: PdfQuality = PdfQuality.MEDIUM,
+    val estimatedPdfSizeBytes: Long? = null,
+    val isExporting: Boolean = false,
+    val exportProgressDone: Int = 0,
+    val exportProgressTotal: Int = 0,
 )

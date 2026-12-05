@@ -1,7 +1,14 @@
 package ro.denis.scanner.ui.editor
 
+import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
@@ -75,6 +82,8 @@ import kotlinx.coroutines.launch
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
+import ro.denis.scanner.domain.model.PdfPageSize
+import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.ui.capture.DocumentScannerClient
 import ro.denis.scanner.ui.capture.ScannerLaunchResult
 import ro.denis.scanner.ui.capture.findActivity
@@ -102,7 +111,6 @@ private enum class EditorScanMode {
 fun PageEditorRoute(
     onBack: () -> Unit,
     onReorder: (Long) -> Unit,
-    onExport: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PageEditorViewModel = hiltViewModel(),
 ) {
@@ -147,6 +155,30 @@ fun PageEditorRoute(
                 null -> Unit
             }
         }
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.onSavePdf()
+        } else {
+            viewModel.onStoragePermissionDenied()
+        }
+    }
+
+    fun requestSavePdf() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                return
+            }
+        }
+        viewModel.onSavePdf()
     }
 
     fun launchScanner(mode: EditorScanMode, pageLimit: Int, recropPageId: Long? = null) {
@@ -208,6 +240,13 @@ fun PageEditorRoute(
                     snackbarHostState.showSnackbar(resources.getString(event.messageResId))
                 }
 
+                is PageEditorEvent.ShowFormattedMessage -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        resources.getString(event.messageResId, event.formatArg),
+                    )
+                }
+
                 is PageEditorEvent.ShowUndoDelete -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
                     scope.launch {
@@ -233,6 +272,27 @@ fun PageEditorRoute(
                     }
                 }
 
+                is PageEditorEvent.SharePdf -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, event.uri)
+                        clipData = ClipData.newRawUri(event.displayFileName, event.uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    val chooser = Intent.createChooser(
+                        shareIntent,
+                        resources.getString(R.string.export_share_chooser_title),
+                    )
+                    try {
+                        context.startActivity(chooser)
+                    } catch (_: ActivityNotFoundException) {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            resources.getString(R.string.export_share_unavailable),
+                        )
+                    }
+                }
+
                 PageEditorEvent.NavigateBack -> onBack()
             }
         }
@@ -244,7 +304,13 @@ fun PageEditorRoute(
         snackbarHostState = snackbarHostState,
         onBack = onBack,
         onTitleClick = viewModel::onOpenRename,
-        onExportClick = { onExport(viewModel.documentId) },
+        onExportClick = viewModel::onOpenExport,
+        onDismissExport = viewModel::onDismissExport,
+        onExportFileNameChange = viewModel::onExportFileNameChanged,
+        onExportPageSizeSelected = viewModel::onExportPageSizeSelected,
+        onExportQualitySelected = viewModel::onExportQualitySelected,
+        onSavePdfClick = ::requestSavePdf,
+        onSharePdfClick = viewModel::onSharePdf,
         onDismissRename = viewModel::onDismissRename,
         onConfirmRename = viewModel::onConfirmRename,
         onDismissDeleteDocument = viewModel::onDismissDeleteDocument,
@@ -308,6 +374,12 @@ fun PageEditorScreen(
     onBack: () -> Unit,
     onTitleClick: () -> Unit,
     onExportClick: () -> Unit,
+    onDismissExport: () -> Unit,
+    onExportFileNameChange: (String) -> Unit,
+    onExportPageSizeSelected: (PdfPageSize) -> Unit,
+    onExportQualitySelected: (PdfQuality) -> Unit,
+    onSavePdfClick: () -> Unit,
+    onSharePdfClick: () -> Unit,
     onDismissRename: () -> Unit,
     onConfirmRename: (String) -> Unit,
     onDismissDeleteDocument: () -> Unit,
@@ -534,6 +606,26 @@ fun PageEditorScreen(
                 onSelectFilter = onSelectFilter,
                 onToggleApplyToAll = onToggleApplyFilterToAll,
                 onDismissRequest = onDismissFilters,
+            )
+
+            // PDF Export bottom sheet
+            ExportBottomSheet(
+                visible = uiState.showExportSheet,
+                fileName = uiState.exportFileName,
+                fileNameError = uiState.exportFileNameError,
+                pageSize = uiState.exportPageSize,
+                quality = uiState.exportQuality,
+                estimatedSizeBytes = uiState.estimatedPdfSizeBytes,
+                pageCount = uiState.pages.size,
+                isExporting = uiState.isExporting,
+                progressDone = uiState.exportProgressDone,
+                progressTotal = uiState.exportProgressTotal,
+                onFileNameChange = onExportFileNameChange,
+                onPageSizeSelected = onExportPageSizeSelected,
+                onQualitySelected = onExportQualitySelected,
+                onSaveClick = onSavePdfClick,
+                onShareClick = onSharePdfClick,
+                onDismissRequest = onDismissExport,
             )
 
             // Rename document sheet

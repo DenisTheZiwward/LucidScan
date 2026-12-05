@@ -6,6 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import ro.denis.scanner.processing.filters.DocumentFilterEngine
 import ro.denis.scanner.processing.filters.PageFilterProcessor
+import ro.denis.scanner.processing.pdf.PdfGenerator
+import ro.denis.scanner.processing.pdf.PdfGeneratorImpl
 import javax.inject.Singleton
 
 /** Hilt bindings for image processing, PDF, and OCR pipelines. */
@@ -17,4 +19,10 @@ abstract class ProcessingModule {
     abstract fun bindPageFilterProcessor(
         impl: DocumentFilterEngine,
     ): PageFilterProcessor
+
+    @Binds
+    @Singleton
+    abstract fun bindPdfGenerator(
+        impl: PdfGeneratorImpl,
+    ): PdfGenerator
 }
