@@ -1,0 +1,178 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner — Page Editor</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#00E5FF',
+        'on-accent': '#002026',
+        'primary': '#00E5FF',
+        'on-primary': '#002026',
+        'primary-container': '#004F58',
+        'on-primary-container': '#9CF0FF',
+        'secondary': '#98D0DA',
+        'on-secondary': '#00363D',
+        'secondary-container': '#11505A',
+        'on-secondary-container': '#B3ECF7',
+        'error': '#FF897D',
+        'on-error': '#410002',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'navy-deep': '#070B1E',
+        'indigo-mid': '#121336',
+        'violet-deep': '#1E113A',
+        'blob-cyan': '#00BCD2',
+        'blob-violet': '#5B21B6',
+        'blob-indigo': '#1E3A8A',
+        'glass-tint': '#FFFFFF',
+        'background': '#070B1E',
+        'on-background': '#F1F5F9',
+        'surface': '#0B1026',
+        'surface-container-lowest': '#070B1E',
+        'surface-container-low': '#121735',
+        'surface-container': '#181E42',
+        'surface-container-high': '#222954',
+        'surface-container-highest': '#2C3566',
+        'on-surface': '#F1F5F9',
+        'on-surface-variant': '#A5B4CC',
+        'outline': '#64748B',
+        'outline-variant': '#334155',
+        'scrim': '#040612',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '20px',
+        'lg': '24px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.03em', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.025em', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.005em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.02em', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+        'drag-lift': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'drag-lift': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'drag-lift': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-navy-deep text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full relative overflow-hidden bg-gradient-to-br from-navy-deep via-indigo-mid to-violet-deep flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Ambient blurred color blobs -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+      <div class="absolute -top-20 right-0 w-72 h-72 rounded-full bg-blob-cyan/20 blur-3xl"></div>
+      <div class="absolute top-1/2 -left-24 w-80 h-80 rounded-full bg-blob-violet/35 blur-3xl"></div>
+      <div class="absolute -bottom-20 right-10 w-64 h-64 rounded-full bg-blob-indigo/30 blur-3xl"></div>
+    </div>
+
+    <!-- Top Floating Glass Bar -->
+    <header class="relative z-20 px-page-margin pt-gutter-lg">
+      <div class="flex items-center justify-between gap-gutter-sm px-3 py-2.5 rounded-lg bg-glass-tint/10 backdrop-blur-2xl border border-glass-tint/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.28),0_12px_32px_rgba(0,0,0,0.35)]">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to documents" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface hover:bg-glass-tint/10 transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg">arrow_back</span>
+        </button>
+
+        <div class="flex-1 min-w-0 flex items-center justify-center gap-1.5">
+          <input type="text" value="Lease Agreement" aria-label="Document name" class="w-full max-w-[180px] text-center bg-transparent border-0 p-0 font-title text-title-md text-on-surface truncate focus:ring-0">
+          <span class="material-symbols-outlined text-on-surface-variant text-body-lg shrink-0" aria-hidden="true">edit</span>
+        </div>
+
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-primary text-on-primary font-label transition duration-state-change ease-state-change hover:opacity-90 active:scale-95 shadow-[0_0_20px_rgba(0,229,255,0.35)]">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Export</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Center Opaque Scanned Page + Page Indicator -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center gap-gutter-md px-page-margin py-gutter-lg">
+      <div class="w-full max-w-[310px] aspect-[3/4] rounded-sm bg-on-surface overflow-hidden shadow-[0_24px_56px_rgba(0,0,0,0.6)]">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDWflDtEFTXKRyj6EI0jGihdtaOwiTffiN3Fbv73gYU7Y2xNKgogEWGSExoSdE1TeCkb8qpBbrY9qEL3Bhp-OAq5UfS_2dQyAYApiFU5wYzNKQA_IV3o4qm4iXLkDxuVcYK3eB6ABQOxYYGwuvdqUDBvJifbZZzrC6xnrCotwjiMoPHD8g25LCXMx6AccD6S1AwrYjRmaabC6tHPvD7wMFZAW9aRRu7_Z-2KWKtZP7wj6eCMt0" alt="Scanned page 2 of Lease Agreement" class="w-full h-full object-cover">
+      </div>
+
+      <div class="px-4 py-1.5 rounded-full bg-glass-tint/10 backdrop-blur-2xl border border-glass-tint/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">2 / 5</span>
+      </div>
+    </main>
+
+    <!-- Bottom Floating Glass Dock -->
+    <nav aria-label="Page tools" class="relative z-20 px-page-margin pb-gutter-lg">
+      <div class="grid grid-cols-5 gap-1 px-2 py-2.5 rounded-xl bg-glass-tint/10 backdrop-blur-2xl border border-glass-tint/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.28),0_12px_32px_rgba(0,0,0,0.4)]">
+        <button type="button" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-md text-on-surface hover:bg-glass-tint/10 transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">tune</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Filters</span>
+        </button>
+        <button type="button" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-md text-on-surface hover:bg-glass-tint/10 transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">rotate_right</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Rotate</span>
+        </button>
+        <button type="button" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-md text-on-surface hover:bg-glass-tint/10 transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">crop</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Crop</span>
+        </button>
+        <button type="button" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-md text-on-surface hover:bg-glass-tint/10 transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">delete_outline</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Delete</span>
+        </button>
+        <button type="button" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-md text-on-surface hover:bg-glass-tint/10 transition duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">grid_view</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Reorder</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+
+</body></html>

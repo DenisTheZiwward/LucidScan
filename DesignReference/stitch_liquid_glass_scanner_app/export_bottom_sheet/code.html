@@ -1,0 +1,219 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner — Export Bottom Sheet</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#00E5FF',
+        'on-accent': '#002026',
+        'primary': '#00E5FF',
+        'on-primary': '#002026',
+        'primary-container': '#004F58',
+        'on-primary-container': '#9CF0FF',
+        'secondary': '#98D0DA',
+        'on-secondary': '#00363D',
+        'secondary-container': '#11505A',
+        'on-secondary-container': '#B3ECF7',
+        'error': '#FF897D',
+        'on-error': '#410002',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'navy-deep': '#070B1E',
+        'indigo-mid': '#121336',
+        'violet-deep': '#1E113A',
+        'blob-cyan': '#00BCD2',
+        'blob-violet': '#5B21B6',
+        'blob-indigo': '#1E3A8A',
+        'glass-tint': '#FFFFFF',
+        'background': '#070B1E',
+        'on-background': '#F1F5F9',
+        'surface': '#0B1026',
+        'surface-container-lowest': '#070B1E',
+        'surface-container-low': '#121735',
+        'surface-container': '#181E42',
+        'surface-container-high': '#222954',
+        'surface-container-highest': '#2C3566',
+        'on-surface': '#F1F5F9',
+        'on-surface-variant': '#A5B4CC',
+        'outline': '#64748B',
+        'outline-variant': '#334155',
+        'scrim': '#040612',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '16px',
+        'md': '20px',
+        'lg': '24px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.03em', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.025em', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.015em', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.005em', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.01em', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.02em', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '280ms',
+        'surface-exit': '180ms',
+        'drag-lift': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'drag-lift': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'drag-lift': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-navy-deep text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full relative overflow-hidden bg-gradient-to-br from-navy-deep via-indigo-mid to-violet-deep flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Ambient blurred color blobs -->
+    <div class="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+      <div class="absolute -top-20 right-0 w-72 h-72 rounded-full bg-blob-cyan/20 blur-3xl"></div>
+      <div class="absolute top-1/2 -left-24 w-80 h-80 rounded-full bg-blob-violet/35 blur-3xl"></div>
+      <div class="absolute -bottom-20 right-10 w-64 h-64 rounded-full bg-blob-indigo/30 blur-3xl"></div>
+    </div>
+
+    <!-- Top Glass Bar (behind scrim) -->
+    <header class="relative z-0 px-page-margin pt-gutter-lg">
+      <div class="flex items-center justify-between gap-gutter-sm px-3 py-2.5 rounded-lg bg-glass-tint/10 backdrop-blur-2xl border border-glass-tint/20">
+        <span class="inline-flex items-center justify-center w-10 h-10 text-on-surface">
+          <span class="material-symbols-outlined text-title-lg">arrow_back</span>
+        </span>
+        <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Lease Agreement</span>
+        <span class="px-4 py-2 rounded-lg bg-glass-tint/15 text-on-surface font-label text-label-lg">Export</span>
+      </div>
+    </header>
+
+    <!-- Scanned Page Preview Behind Sheet -->
+    <div class="relative z-0 flex-1 flex flex-col items-center justify-center px-page-margin py-4">
+      <div class="w-full max-w-[240px] aspect-[3/4] rounded-sm bg-on-surface overflow-hidden shadow-[0_24px_56px_rgba(0,0,0,0.6)]">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDWflDtEFTXKRyj6EI0jGihdtaOwiTffiN3Fbv73gYU7Y2xNKgogEWGSExoSdE1TeCkb8qpBbrY9qEL3Bhp-OAq5UfS_2dQyAYApiFU5wYzNKQA_IV3o4qm4iXLkDxuVcYK3eB6ABQOxYYGwuvdqUDBvJifbZZzrC6xnrCotwjiMoPHD8g25LCXMx6AccD6S1AwrYjRmaabC6tHPvD7wMFZAW9aRRu7_Z-2KWKtZP7wj6eCMt0" alt="Scanned page preview" class="w-full h-full object-cover">
+      </div>
+    </div>
+
+    <!-- Subtle Scrim -->
+    <div class="pointer-events-none fixed inset-0 bg-scrim/50 z-10" aria-hidden="true"></div>
+
+    <!-- Export Floating Glass Bottom Sheet -->
+    <section aria-label="Export PDF" class="relative z-20 mx-3 mb-4 p-gutter-lg rounded-xl bg-glass-tint/10 backdrop-blur-2xl border border-glass-tint/20 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.32),0_-12px_40px_rgba(0,0,0,0.5)] flex flex-col gap-gutter-md">
+      <!-- Drag Handle -->
+      <div class="flex justify-center -mt-2">
+        <div class="w-10 h-1 rounded-full bg-glass-tint/30"></div>
+      </div>
+
+      <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Export PDF</h2>
+
+      <!-- File Name Field -->
+      <div class="flex flex-col gap-1.5">
+        <label for="export-filename" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">File name</label>
+        <div class="flex items-center justify-between gap-2 px-gutter-md py-3 rounded-lg bg-glass-tint/10 border border-glass-tint/20 focus-within:border-primary">
+          <input id="export-filename" type="text" value="Lease_Agreement" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-on-surface focus:ring-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant shrink-0">.pdf</span>
+        </div>
+      </div>
+
+      <!-- Page Size Segmented Control (A4 / Letter / Auto) -->
+      <div class="flex flex-col gap-1.5">
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Page size</span>
+        <div role="radiogroup" aria-label="Page size" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-glass-tint/10 border border-glass-tint/15">
+          <button type="button" role="radio" aria-checked="true" class="py-2 rounded-md bg-primary text-on-primary font-label shadow-sm">
+            <span data-design-text-token="label-lg">A4</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" class="py-2 rounded-md text-on-surface-variant hover:text-on-surface font-label">
+            <span data-design-text-token="label-lg">Letter</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" class="py-2 rounded-md text-on-surface-variant hover:text-on-surface font-label">
+            <span data-design-text-token="label-lg">Auto</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quality Selector (Small / Medium / Large) with Estimated Size 1.8 MB -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant">Quality</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-primary tabular-nums">1.8 MB</span>
+        </div>
+        <div role="radiogroup" aria-label="Quality" class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-glass-tint/10 border border-glass-tint/15">
+          <button type="button" role="radio" aria-checked="false" class="py-2 rounded-md text-on-surface-variant hover:text-on-surface font-label">
+            <span data-design-text-token="label-lg">Small</span>
+          </button>
+          <button type="button" role="radio" aria-checked="true" class="py-2 rounded-md bg-primary text-on-primary font-label shadow-sm">
+            <span data-design-text-token="label-lg">Medium</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" class="py-2 rounded-md text-on-surface-variant hover:text-on-surface font-label">
+            <span data-design-text-token="label-lg">Large</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Searchable text (OCR) Toggle -->
+      <div class="py-1">
+        <label data-component-id="toggle-label" data-component-type="toggle" data-component-variant="with-label" class="flex items-center justify-between gap-gutter-md cursor-pointer">
+          <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface">Searchable text (OCR)</span>
+          <button type="button" role="switch" aria-checked="true" aria-label="Searchable text (OCR)" class="relative inline-flex h-7 w-12 shrink-0 items-center rounded-full bg-primary p-1 transition duration-state-change ease-state-change shadow-[0_0_16px_rgba(0,229,255,0.35)]">
+            <span class="inline-block h-5 w-5 translate-x-5 rounded-full bg-on-primary shadow-sm"></span>
+          </button>
+        </label>
+      </div>
+
+      <!-- Save and Share Buttons -->
+      <div class="grid grid-cols-2 gap-gutter-sm pt-1">
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-lg bg-primary text-on-primary font-label transition duration-state-change ease-state-change hover:opacity-90 active:scale-95 shadow-[0_0_24px_rgba(0,229,255,0.38)]">
+          <span data-design-text-token="label-lg">Save</span>
+        </button>
+
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3.5 rounded-lg bg-glass-tint/10 backdrop-blur-2xl border border-glass-tint/20 text-on-surface font-label transition duration-state-change ease-state-change hover:bg-glass-tint/15 active:scale-95 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.28)]">
+          <span data-design-text-token="label-lg">Share</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+
+</body></html>
