@@ -47,6 +47,8 @@ interface DocumentRepository {
 
     suspend fun reorderPages(documentId: Long, orderedPageIds: List<Long>)
 
+    suspend fun updatePageOcrText(pageId: Long, ocrText: String?)
+
     suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?)
 
     suspend fun updateThumbnailPath(documentId: Long, thumbnailPath: String?)

@@ -16,6 +16,7 @@ import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.usecase.SearchTextMatcher
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,12 +33,19 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override fun observeDocuments(query: String): Flow<List<Document>> {
         val trimmed = query.trim()
-        val source = if (trimmed.isEmpty()) {
-            documentDao.observeAll()
+        return if (trimmed.isEmpty()) {
+            documentDao.observeAll().map { entities -> entities.map { it.toDomain() } }
         } else {
-            documentDao.observeByNameQuery(trimmed)
+            documentDao.observeAllWithOcrText().map { rows ->
+                rows.filter { row ->
+                    SearchTextMatcher.matches(
+                        query = trimmed,
+                        documentName = row.document.name,
+                        aggregatedOcrText = row.aggregatedOcrText,
+                    )
+                }.map { it.document.toDomain() }
+            }
         }
-        return source.map { entities -> entities.map { it.toDomain() } }
     }
 
     override fun observeDocument(documentId: Long): Flow<Document?> =
@@ -108,7 +116,7 @@ class DocumentRepositoryImpl @Inject constructor(
     override suspend fun rotatePageClockwise(pageId: Long): Page? {
         val existing = pageDao.getById(pageId) ?: return null
         val newRotation = ((existing.rotation + 90) % 360 + 360) % 360
-        val updated = existing.copy(rotation = newRotation)
+        val updated = existing.copy(rotation = newRotation, ocrText = null)
         database.withTransaction {
             pageDao.update(updated)
             refreshDocumentSummary(
@@ -126,6 +134,7 @@ class DocumentRepositoryImpl @Inject constructor(
             processedPath = null,
             filter = FilterType.ORIGINAL.name,
             rotation = 0,
+            ocrText = null,
         )
         database.withTransaction {
             pageDao.update(updated)
@@ -186,6 +195,10 @@ class DocumentRepositoryImpl @Inject constructor(
             }
             refreshDocumentSummary(documentId, regenerateThumb = true)
         }
+    }
+
+    override suspend fun updatePageOcrText(pageId: Long, ocrText: String?) {
+        pageDao.updateOcrText(pageId, ocrText)
     }
 
     override suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?) {

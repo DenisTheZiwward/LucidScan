@@ -31,4 +31,5 @@ data class PageEntity(
     val processedPath: String? = null,
     val filter: String = FilterType.ORIGINAL.name,
     val rotation: Int = 0,
+    val ocrText: String? = null,
 )

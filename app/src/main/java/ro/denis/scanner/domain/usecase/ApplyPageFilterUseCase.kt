@@ -40,6 +40,7 @@ class ApplyPageFilterUseCase internal constructor(
             val updated = page.copy(
                 filter = FilterType.ORIGINAL,
                 processedPath = null,
+                ocrText = null,
             )
             repository.updatePage(updated)
             fileStore.deleteFileIfExists(oldProcessedPath)
@@ -65,6 +66,7 @@ class ApplyPageFilterUseCase internal constructor(
         val updated = page.copy(
             filter = filter,
             processedPath = targetFile.absolutePath,
+            ocrText = null,
         )
         repository.updatePage(updated)
         if (oldProcessedPath != null && oldProcessedPath != targetFile.absolutePath) {

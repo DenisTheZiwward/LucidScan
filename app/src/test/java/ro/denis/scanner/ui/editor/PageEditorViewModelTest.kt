@@ -44,6 +44,10 @@ import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
 import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
 import ro.denis.scanner.processing.filters.PageFilterProcessor
+import ro.denis.scanner.processing.ocr.OcrBoundingBox
+import ro.denis.scanner.processing.ocr.OcrTextLine
+import ro.denis.scanner.processing.ocr.PageOcrEngine
+import ro.denis.scanner.processing.ocr.PageOcrResult
 import ro.denis.scanner.processing.pdf.FileNameValidationError
 import ro.denis.scanner.processing.pdf.PdfGenerator
 import ro.denis.scanner.ui.navigation.ScannerRoute
@@ -63,6 +67,7 @@ class PageEditorViewModelTest {
     private lateinit var fakePdfDestination: FakePdfExportDestination
     private lateinit var fakePdfGenerator: FakePdfGenerator
     private lateinit var fakeSettingsRepository: FakeSettingsRepository
+    private lateinit var fakePageOcrEngine: FakePageOcrEngine
     private lateinit var viewModel: PageEditorViewModel
     private lateinit var page1Original: File
     private lateinit var page2Original: File
@@ -94,6 +99,7 @@ class PageEditorViewModelTest {
         fakePdfGenerator = FakePdfGenerator()
         fakePdfDestination = FakePdfExportDestination()
         fakeSettingsRepository = FakeSettingsRepository()
+        fakePageOcrEngine = FakePageOcrEngine()
         viewModel = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
@@ -112,6 +118,7 @@ class PageEditorViewModelTest {
                 exportDestination = fakePdfDestination,
             ),
             settingsRepository = fakeSettingsRepository,
+            pageOcrEngine = fakePageOcrEngine,
         )
     }
 
@@ -323,6 +330,86 @@ class PageEditorViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `export with OCR enabled stores recognized text per page in repository`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onOpenExport()
+        advanceUntilIdle()
+        viewModel.onToggleExportOcr(true)
+        viewModel.onSavePdf()
+        advanceUntilIdle()
+
+        assertEquals(true, fakePdfGenerator.lastOptions?.enableOcr)
+        assertEquals(
+            "OCR text 10",
+            viewModel.uiState.value.pages.first { it.id == 10L }.ocrText,
+        )
+        assertEquals(
+            "OCR text 11",
+            viewModel.uiState.value.pages.first { it.id == 11L }.ocrText,
+        )
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `copy page text runs OCR when uncached, saves Romanian diacritics, and reuses cache`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        val events = mutableListOf<PageEditorEvent>()
+        val eventJob = launch { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        val firstPage = viewModel.uiState.value.pages.first()
+        assertNull(firstPage.ocrText)
+
+        viewModel.onCopyPageText(firstPage)
+        advanceUntilIdle()
+
+        val romanianSample = "Bună dimineața, școală, țară, înot și gând!"
+        assertEquals(1, fakePageOcrEngine.recognizeFileCalls)
+        assertEquals(romanianSample, viewModel.uiState.value.pages.first().ocrText)
+        assertTrue(
+            events.any {
+                it is PageEditorEvent.CopyTextToClipboard && it.text == romanianSample
+            },
+        )
+
+        val cachedPage = viewModel.uiState.value.pages.first()
+        viewModel.onCopyPageText(cachedPage)
+        advanceUntilIdle()
+        assertEquals(1, fakePageOcrEngine.recognizeFileCalls)
+
+        eventJob.cancel()
+        collectJob.cancel()
+    }
+
+    private class FakePageOcrEngine : PageOcrEngine {
+        var recognizeFileCalls = 0
+        private val sampleText = "Bună dimineața, școală, țară, înot și gând!"
+
+        override suspend fun recognizeBitmap(bitmap: Bitmap): PageOcrResult = PageOcrResult(
+            fullText = sampleText,
+            lines = listOf(OcrTextLine(sampleText, OcrBoundingBox(0f, 0f, 100f, 20f))),
+            imageWidthPx = 100,
+            imageHeightPx = 100,
+        )
+
+        override suspend fun recognizePage(
+            imageFile: File,
+            extraRotationDegrees: Int,
+        ): PageOcrResult {
+            recognizeFileCalls++
+            return PageOcrResult(
+                fullText = sampleText,
+                lines = listOf(OcrTextLine(sampleText, OcrBoundingBox(0f, 0f, 100f, 20f))),
+                imageWidthPx = 1000,
+                imageHeightPx = 1400,
+            )
+        }
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         private val state = MutableStateFlow(AppSettings())
         override val settings: Flow<AppSettings> = state
@@ -358,9 +445,15 @@ class PageEditorViewModelTest {
             pages: List<Page>,
             options: PdfExportOptions,
             outputStream: OutputStream,
+            onPageOcrText: suspend (Long, String) -> Unit,
             onProgress: (Int, Int) -> Unit,
         ): Long {
             lastOptions = options
+            if (options.enableOcr) {
+                pages.forEach { page ->
+                    onPageOcrText(page.id, "OCR text ${page.id}")
+                }
+            }
             val bytes = "%PDF-1.4\n%%EOF\n".toByteArray()
             outputStream.write(bytes)
             onProgress(pages.size, pages.size)
@@ -503,6 +596,12 @@ class PageEditorViewModelTest {
         override suspend fun purgePageFiles(page: Page) = Unit
 
         override suspend fun reorderPages(documentId: Long, orderedPageIds: List<Long>) = Unit
+
+        override suspend fun updatePageOcrText(pageId: Long, ocrText: String?) {
+            pages.value = pages.value.map {
+                if (it.id == pageId) it.copy(ocrText = ocrText) else it
+            }
+        }
 
         override suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?) {
             documents.value = documents.value.map {

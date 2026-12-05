@@ -12,6 +12,7 @@ data class Page(
     val processedPath: String?,
     val filter: FilterType,
     val rotation: Int,
+    val ocrText: String? = null,
 ) {
     /** Path used for display/export: processed copy when present, otherwise original. */
     val displayPath: String

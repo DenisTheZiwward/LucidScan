@@ -1,11 +1,18 @@
 package ro.denis.scanner.data.local.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 import ro.denis.scanner.data.local.entity.DocumentEntity
+
+/** Projection pairing a [DocumentEntity] with aggregated page OCR text for search matching. */
+data class DocumentWithOcrText(
+    @Embedded val document: DocumentEntity,
+    val aggregatedOcrText: String?,
+)
 
 /** Data access object for scanned document metadata. */
 @Dao
@@ -14,11 +21,13 @@ interface DocumentDao {
     fun observeAll(): Flow<List<DocumentEntity>>
 
     @Query(
-        "SELECT * FROM documents " +
-            "WHERE name LIKE '%' || :query || '%' COLLATE NOCASE " +
-            "ORDER BY updatedAt DESC",
+        "SELECT d.*, GROUP_CONCAT(p.ocrText, ' ') AS aggregatedOcrText " +
+            "FROM documents d " +
+            "LEFT JOIN pages p ON p.documentId = d.id " +
+            "GROUP BY d.id " +
+            "ORDER BY d.updatedAt DESC",
     )
-    fun observeByNameQuery(query: String): Flow<List<DocumentEntity>>
+    fun observeAllWithOcrText(): Flow<List<DocumentWithOcrText>>
 
     @Query("SELECT * FROM documents WHERE id = :documentId")
     fun observeById(documentId: Long): Flow<DocumentEntity?>

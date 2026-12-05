@@ -25,6 +25,7 @@ object DatabaseModule {
         ScannerDatabase::class.java,
         "scanner.db",
     )
+        .addMigrations(ScannerDatabase.MIGRATION_2_3)
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 

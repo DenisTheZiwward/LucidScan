@@ -8,3 +8,13 @@
 
 # Keep Room database, entities, and DAOs
 -keep class ro.denis.scanner.data.local.** { *; }
+
+# Keep ML Kit Text Recognition v2 (Latin bundled model)
+-keep class com.google.mlkit.vision.text.** { *; }
+
+# Keep PdfBox-Android & FontBox resources and classes
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.fontbox.** { *; }
+-dontwarn com.tom_roush.pdfbox.**
+-dontwarn com.tom_roush.fontbox.**
+-dontwarn org.bouncycastle.**

@@ -29,6 +29,9 @@ interface PageDao {
     @Query("UPDATE pages SET position = :position WHERE id = :pageId")
     suspend fun updatePosition(pageId: Long, position: Int)
 
+    @Query("UPDATE pages SET ocrText = :ocrText WHERE id = :pageId")
+    suspend fun updateOcrText(pageId: Long, ocrText: String?)
+
     @Query(
         "UPDATE pages SET position = position + 1 " +
             "WHERE documentId = :documentId AND position >= :fromPosition",

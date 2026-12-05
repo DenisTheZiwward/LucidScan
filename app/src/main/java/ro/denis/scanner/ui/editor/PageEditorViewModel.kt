@@ -39,6 +39,7 @@ import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
 import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
 import ro.denis.scanner.processing.filters.PageFilterProcessor
+import ro.denis.scanner.processing.ocr.PageOcrEngine
 import ro.denis.scanner.processing.pdf.FileNameValidationError
 import ro.denis.scanner.processing.pdf.PdfFileNameValidator
 import ro.denis.scanner.ui.navigation.ScannerRoute
@@ -56,6 +57,7 @@ sealed interface PageEditorEvent {
     data class ShowUndoDelete(val restoredPosition: Int) : PageEditorEvent
     data object DismissUndoSnackbar : PageEditorEvent
     data class ScrollToPage(val index: Int) : PageEditorEvent
+    data class CopyTextToClipboard(val text: String) : PageEditorEvent
     data class SharePdf(val uri: Uri, val displayFileName: String) : PageEditorEvent
     data object NavigateBack : PageEditorEvent
 }
@@ -76,6 +78,7 @@ private data class ExportUiStateSlice(
     val fileNameError: FileNameValidationError? = null,
     val pageSize: PdfPageSize = PdfPageSize.A4,
     val quality: PdfQuality = PdfQuality.MEDIUM,
+    val enableOcr: Boolean = true,
     val estimatedSizeBytes: Long? = null,
     val isExporting: Boolean = false,
     val progressDone: Int = 0,
@@ -96,6 +99,7 @@ class PageEditorViewModel @Inject constructor(
     private val applyPageFilterUseCase: ApplyPageFilterUseCase,
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
     private val settingsRepository: SettingsRepository,
+    private val pageOcrEngine: PageOcrEngine,
 ) : ViewModel() {
 
     val documentId: Long = checkNotNull(
@@ -158,6 +162,7 @@ class PageEditorViewModel @Inject constructor(
             exportFileNameError = export.fileNameError,
             exportPageSize = export.pageSize,
             exportQuality = export.quality,
+            exportEnableOcr = export.enableOcr,
             estimatedPdfSizeBytes = export.estimatedSizeBytes,
             isExporting = export.isExporting,
             exportProgressDone = export.progressDone,
@@ -417,6 +422,41 @@ class PageEditorViewModel @Inject constructor(
         refreshEstimatedSize(uiState.value.pages, quality)
     }
 
+    fun onToggleExportOcr(enabled: Boolean) {
+        exportState.value = exportState.value.copy(enableOcr = enabled)
+    }
+
+    fun onCopyPageText(page: Page) {
+        if (isBusy.value) return
+        val cached = page.ocrText?.trim()
+        if (!cached.isNullOrEmpty()) {
+            _events.tryEmit(PageEditorEvent.CopyTextToClipboard(cached))
+            _events.tryEmit(PageEditorEvent.ShowMessage(R.string.editor_ocr_copied))
+            return
+        }
+
+        viewModelScope.launch {
+            isBusy.value = true
+            try {
+                val result = pageOcrEngine.recognizePage(
+                    imageFile = File(page.displayPath),
+                    extraRotationDegrees = page.rotation,
+                )
+                repository.updatePageOcrText(page.id, result.fullText)
+                isBusy.value = false
+                if (result.fullText.isBlank()) {
+                    _events.tryEmit(PageEditorEvent.ShowMessage(R.string.editor_ocr_no_text))
+                } else {
+                    _events.tryEmit(PageEditorEvent.CopyTextToClipboard(result.fullText))
+                    _events.tryEmit(PageEditorEvent.ShowMessage(R.string.editor_ocr_copied))
+                }
+            } catch (_: Throwable) {
+                isBusy.value = false
+                _events.tryEmit(PageEditorEvent.ShowMessage(R.string.editor_ocr_error))
+            }
+        }
+    }
+
     fun onSavePdf() {
         launchExport(share = false)
     }
@@ -458,6 +498,7 @@ class PageEditorViewModel @Inject constructor(
         val options = PdfExportOptions(
             pageSize = currentExport.pageSize,
             quality = currentExport.quality,
+            enableOcr = currentExport.enableOcr,
         )
         exportJob?.cancel()
         exportJob = viewModelScope.launch {

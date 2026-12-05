@@ -87,6 +87,9 @@ class ExportDocumentPdfUseCase @Inject constructor(
                     pages = pages,
                     options = options,
                     outputStream = outputStream,
+                    onPageOcrText = { pageId, ocrText ->
+                        repository.updatePageOcrText(pageId, ocrText)
+                    },
                     onProgress = onProgress,
                 )
             }

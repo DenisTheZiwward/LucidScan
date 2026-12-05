@@ -34,6 +34,7 @@ import ro.denis.scanner.ui.components.GlassButton
 import ro.denis.scanner.ui.components.GlassButtonVariant
 import ro.denis.scanner.ui.components.GlassSegmentedControl
 import ro.denis.scanner.ui.components.GlassTextField
+import ro.denis.scanner.ui.components.GlassToggleRow
 import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.tabularNums
 
@@ -48,6 +49,7 @@ fun ExportBottomSheet(
     fileNameError: FileNameValidationError?,
     pageSize: PdfPageSize,
     quality: PdfQuality,
+    enableOcr: Boolean,
     estimatedSizeBytes: Long?,
     pageCount: Int,
     isExporting: Boolean,
@@ -56,6 +58,7 @@ fun ExportBottomSheet(
     onFileNameChange: (String) -> Unit,
     onPageSizeSelected: (PdfPageSize) -> Unit,
     onQualitySelected: (PdfQuality) -> Unit,
+    onToggleOcr: (Boolean) -> Unit,
     onSaveClick: () -> Unit,
     onShareClick: () -> Unit,
     onDismissRequest: () -> Unit,
@@ -173,15 +176,28 @@ fun ExportBottomSheet(
                 )
             }
 
+            GlassToggleRow(
+                label = stringResource(R.string.export_ocr_toggle),
+                checked = enableOcr,
+                onCheckedChange = { checked ->
+                    if (!isExporting) onToggleOcr(checked)
+                },
+            )
+
             AnimatedVisibility(visible = isExporting) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val safeTotal = progressTotal.coerceAtLeast(1)
+                    val progressRes = if (enableOcr) {
+                        R.string.export_generating_ocr_progress
+                    } else {
+                        R.string.export_generating_progress
+                    }
                     Text(
                         text = stringResource(
-                            R.string.export_generating_progress,
+                            progressRes,
                             progressDone.coerceAtMost(safeTotal),
                             safeTotal,
                         ),

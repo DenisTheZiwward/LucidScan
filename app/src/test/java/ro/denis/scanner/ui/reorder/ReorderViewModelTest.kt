@@ -209,6 +209,8 @@ class ReorderViewModelTest {
             }
         }
 
+        override suspend fun updatePageOcrText(pageId: Long, ocrText: String?) = Unit
+
         override suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?) = Unit
 
         override suspend fun updateThumbnailPath(documentId: Long, thumbnailPath: String?) = Unit

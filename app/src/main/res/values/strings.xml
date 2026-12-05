@@ -5,7 +5,7 @@
     <string name="toggle_off">Dezactivat</string>
     <string name="open_component_gallery">Galerie componente</string>
 
-    <string name="home_search_placeholder">Caută documente</string>
+    <string name="home_search_placeholder">Caută documente sau text</string>
     <string name="home_clear_search">Șterge căutarea</string>
     <string name="home_scan_fab">Scanează</string>
     <string name="home_empty_title">Niciun document scanat</string>
@@ -41,6 +41,11 @@
     <string name="editor_action_delete">Șterge</string>
     <string name="editor_action_reorder">Ordine</string>
     <string name="editor_action_add_pages">Adaugă pagini</string>
+    <string name="editor_action_copy_text">Copiază textul</string>
+
+    <string name="editor_ocr_copied">Textul paginii a fost copiat.</string>
+    <string name="editor_ocr_no_text">Nu a fost găsit text pe această pagină.</string>
+    <string name="editor_ocr_error">Nu am putut recunoaște textul. Încearcă din nou.</string>
 
     <string name="reorder_title">Reordonează paginile</string>
     <string name="reorder_done">Gata</string>
@@ -89,7 +94,9 @@
     <string name="export_estimating_size">Se estimează…</string>
     <string name="export_action_save">Salvează</string>
     <string name="export_action_share">Trimite</string>
+    <string name="export_ocr_toggle">Text căutabil (OCR)</string>
     <string name="export_generating_progress">Se generează PDF (%1$d / %2$d)…</string>
+    <string name="export_generating_ocr_progress">Se recunoaște textul și se generează PDF (%1$d / %2$d)…</string>
     <string name="export_saved_message">Salvat în Documents/Scanner/%1$s</string>
     <string name="export_error">Nu am putut genera fișierul PDF. Încearcă din nou.</string>
     <string name="export_permission_denied">Permisiunea de stocare este necesară pentru a salva PDF-ul pe Android 8–9.</string>

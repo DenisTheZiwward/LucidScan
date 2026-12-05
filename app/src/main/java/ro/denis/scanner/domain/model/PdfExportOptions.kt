@@ -21,6 +21,7 @@ enum class PdfQuality(
 data class PdfExportOptions(
     val pageSize: PdfPageSize = PdfPageSize.A4,
     val quality: PdfQuality = PdfQuality.MEDIUM,
+    val enableOcr: Boolean = false,
 )
 
 /** Metadata returned after a PDF has been written to MediaStore or share cache. */

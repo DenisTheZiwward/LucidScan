@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -273,6 +275,16 @@ fun PageEditorRoute(
                     }
                 }
 
+                is PageEditorEvent.CopyTextToClipboard -> {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(
+                        ClipData.newPlainText(
+                            resources.getString(R.string.app_name),
+                            event.text,
+                        ),
+                    )
+                }
+
                 is PageEditorEvent.SharePdf -> {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "application/pdf"
@@ -310,6 +322,7 @@ fun PageEditorRoute(
         onExportFileNameChange = viewModel::onExportFileNameChanged,
         onExportPageSizeSelected = viewModel::onExportPageSizeSelected,
         onExportQualitySelected = viewModel::onExportQualitySelected,
+        onToggleExportOcr = viewModel::onToggleExportOcr,
         onSavePdfClick = ::requestSavePdf,
         onSharePdfClick = viewModel::onSharePdf,
         onDismissRename = viewModel::onDismissRename,
@@ -348,6 +361,10 @@ fun PageEditorRoute(
             if (page != null) viewModel.onDeletePageRequested(page)
         },
         onReorderClick = { onReorder(viewModel.documentId) },
+        onCopyTextClick = {
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            if (page != null) viewModel.onCopyPageText(page)
+        },
         onAddPagesClick = {
             val remainingSlots = DocumentScannerClient.PAGE_LIMIT - uiState.pages.size
             if (remainingSlots <= 0) {
@@ -379,6 +396,7 @@ fun PageEditorScreen(
     onExportFileNameChange: (String) -> Unit,
     onExportPageSizeSelected: (PdfPageSize) -> Unit,
     onExportQualitySelected: (PdfQuality) -> Unit,
+    onToggleExportOcr: (Boolean) -> Unit,
     onSavePdfClick: () -> Unit,
     onSharePdfClick: () -> Unit,
     onDismissRename: () -> Unit,
@@ -393,6 +411,7 @@ fun PageEditorScreen(
     onCropClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onReorderClick: () -> Unit,
+    onCopyTextClick: () -> Unit,
     onAddPagesClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -548,6 +567,11 @@ fun PageEditorScreen(
                             onClick = onReorderClick,
                         ),
                         GlassDockAction(
+                            label = stringResource(R.string.editor_action_copy_text),
+                            icon = Icons.Rounded.ContentCopy,
+                            onClick = onCopyTextClick,
+                        ),
+                        GlassDockAction(
                             label = stringResource(R.string.editor_action_add_pages),
                             icon = Icons.Rounded.AddPhotoAlternate,
                             onClick = onAddPagesClick,
@@ -617,6 +641,7 @@ fun PageEditorScreen(
                 fileNameError = uiState.exportFileNameError,
                 pageSize = uiState.exportPageSize,
                 quality = uiState.exportQuality,
+                enableOcr = uiState.exportEnableOcr,
                 estimatedSizeBytes = uiState.estimatedPdfSizeBytes,
                 pageCount = uiState.pages.size,
                 isExporting = uiState.isExporting,
@@ -625,6 +650,7 @@ fun PageEditorScreen(
                 onFileNameChange = onExportFileNameChange,
                 onPageSizeSelected = onExportPageSizeSelected,
                 onQualitySelected = onExportQualitySelected,
+                onToggleOcr = onToggleExportOcr,
                 onSaveClick = onSavePdfClick,
                 onShareClick = onSharePdfClick,
                 onDismissRequest = onDismissExport,

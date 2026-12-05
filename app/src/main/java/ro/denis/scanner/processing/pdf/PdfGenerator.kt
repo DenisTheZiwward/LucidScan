@@ -16,6 +16,7 @@ interface PdfGenerator {
         pages: List<Page>,
         options: PdfExportOptions,
         outputStream: OutputStream,
+        onPageOcrText: suspend (pageId: Long, ocrText: String) -> Unit = { _, _ -> },
         onProgress: (completedPages: Int, totalPages: Int) -> Unit = { _, _ -> },
     ): Long
 }

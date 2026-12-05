@@ -30,6 +30,7 @@ data class PageEditorUiState(
     val exportFileNameError: FileNameValidationError? = null,
     val exportPageSize: PdfPageSize = PdfPageSize.A4,
     val exportQuality: PdfQuality = PdfQuality.MEDIUM,
+    val exportEnableOcr: Boolean = true,
     val estimatedPdfSizeBytes: Long? = null,
     val isExporting: Boolean = false,
     val exportProgressDone: Int = 0,
