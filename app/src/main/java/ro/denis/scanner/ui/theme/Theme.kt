@@ -1,56 +1,47 @@
 package ro.denis.scanner.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
-private val LightColorScheme = lightColorScheme(
-    primary = PrimaryLight,
-    onPrimary = OnPrimaryLight,
-    primaryContainer = PrimaryContainerLight,
-    onPrimaryContainer = OnPrimaryContainerLight,
-    secondary = SecondaryLight,
-    onSecondary = OnSecondaryLight,
-    secondaryContainer = SecondaryContainerLight,
-    onSecondaryContainer = OnSecondaryContainerLight,
+private val ScannerDarkColorScheme = darkColorScheme(
+    primary = ScannerColors.ElectricCyan,
+    onPrimary = ScannerColors.OnElectricCyan,
+    primaryContainer = ScannerColors.PrimaryContainer,
+    onPrimaryContainer = ScannerColors.OnPrimaryContainer,
+    secondary = ScannerColors.Secondary,
+    onSecondary = ScannerColors.OnSecondary,
+    secondaryContainer = ScannerColors.SecondaryContainer,
+    onSecondaryContainer = ScannerColors.OnSecondaryContainer,
+    error = ScannerColors.Error,
+    onError = ScannerColors.OnError,
+    errorContainer = ScannerColors.ErrorContainer,
+    onErrorContainer = ScannerColors.OnErrorContainer,
+    background = ScannerColors.NavyDeep,
+    onBackground = ScannerColors.OnSurface,
+    surface = ScannerColors.Surface,
+    onSurface = ScannerColors.OnSurface,
+    surfaceVariant = ScannerColors.SurfaceContainer,
+    onSurfaceVariant = ScannerColors.OnSurfaceVariant,
+    surfaceContainerLowest = ScannerColors.SurfaceContainerLowest,
+    surfaceContainerLow = ScannerColors.SurfaceContainerLow,
+    surfaceContainer = ScannerColors.SurfaceContainer,
+    surfaceContainerHigh = ScannerColors.SurfaceContainerHigh,
+    surfaceContainerHighest = ScannerColors.SurfaceContainerHighest,
+    outline = ScannerColors.Outline,
+    outlineVariant = ScannerColors.OutlineVariant,
+    scrim = ScannerColors.Scrim,
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryDark,
-    onPrimary = OnPrimaryDark,
-    primaryContainer = PrimaryContainerDark,
-    onPrimaryContainer = OnPrimaryContainerDark,
-    secondary = SecondaryDark,
-    onSecondary = OnSecondaryDark,
-    secondaryContainer = SecondaryContainerDark,
-    onSecondaryContainer = OnSecondaryContainerDark,
-)
-
-/** Material 3 theme for Scanner with dynamic color support on Android 12+. */
+/** Dark Liquid Glass Material 3 theme for Scanner. */
 @Composable
 fun ScannerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = ScannerDarkColorScheme,
         typography = ScannerTypography,
+        shapes = ScannerShapes,
         content = content,
     )
 }

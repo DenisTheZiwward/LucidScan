@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="gallery_title">Galerie componente</string>
+    <string name="gallery_back">Înapoi</string>
+    <string name="gallery_export">Exportă</string>
+    <string name="gallery_scan_fab">Scanează</string>
+    <string name="gallery_renderer_agsl">API 33+ · Shader AGSL activ</string>
+    <string name="gallery_renderer_fallback">Sub API 33 · Mod Haze / translucid</string>
+
+    <string name="gallery_section_blur">Efect sticlă &amp; estompare</string>
+    <string name="gallery_blur_demo_title">Contract de închiriere</string>
+    <string name="gallery_blur_demo_meta">4 dec · 5 pagini · 1,8 MB</string>
+    <string name="gallery_blur_badge" formatted="false">Sticlă lichidă · 10% alb</string>
+
+    <string name="gallery_section_typography">Tipografie</string>
+    <string name="gallery_typo_display">Titlu principal (Display)</string>
+    <string name="gallery_typo_headline">Subtitlu secțiune (Headline)</string>
+    <string name="gallery_typo_title">Titlu card (Title)</string>
+    <string name="gallery_typo_body">Text curent lizibil peste fundal animat (Body).</string>
+    <string name="gallery_typo_tabular">2 / 5 pagini · 1,84 MB</string>
+
+    <string name="gallery_section_surfaces">Suprafețe GlassSurface</string>
+    <string name="gallery_surface_24" formatted="false">Colțuri 24dp · Contur 20% alb</string>
+    <string name="gallery_surface_28">Colțuri 28dp · Lumină pe muchia de sus</string>
+
+    <string name="gallery_section_buttons">Butoane</string>
+    <string name="gallery_btn_primary">Exportă PDF</string>
+    <string name="gallery_btn_secondary">Partajează</string>
+    <string name="gallery_btn_icon_text">Deschide foaia de jos</string>
+    <string name="gallery_btn_disabled">Dezactivat</string>
+    <string name="gallery_icon_rotate">Rotește</string>
+    <string name="gallery_icon_crop">Decupează</string>
+    <string name="gallery_icon_delete">Șterge</string>
+    <string name="gallery_icon_edit">Redenumește</string>
+
+    <string name="gallery_section_inputs">Câmp text</string>
+    <string name="gallery_search_placeholder">Caută documente</string>
+    <string name="gallery_filename_label">Nume fișier</string>
+    <string name="gallery_filename_default">Contract_inchiriere</string>
+    <string name="gallery_filename_suffix">.pdf</string>
+
+    <string name="gallery_section_segments">Control segmentat</string>
+    <string name="gallery_seg_a4">A4</string>
+    <string name="gallery_seg_letter">Letter</string>
+    <string name="gallery_seg_auto">Auto</string>
+    <string name="gallery_quality_small">Mică</string>
+    <string name="gallery_quality_medium">Medie</string>
+    <string name="gallery_quality_large">Mare</string>
+    <string name="gallery_quality_size_small">0,9 MB</string>
+    <string name="gallery_quality_size_medium">1,8 MB</string>
+    <string name="gallery_quality_size_large">3,4 MB</string>
+
+    <string name="gallery_section_toggles">Comutatoare</string>
+    <string name="gallery_toggle_apply_all">Aplică pe toate paginile</string>
+    <string name="gallery_toggle_apply_all_desc">Păstrează filtrul selectat pentru întregul document</string>
+    <string name="gallery_toggle_ocr">Text căutabil (OCR)</string>
+    <string name="gallery_toggle_ocr_desc" tools:ignore="Typos">Adaugă strat de text invizibil offline</string>
+
+    <string name="gallery_dock_filters">Filtre</string>
+    <string name="gallery_dock_rotate">Rotire</string>
+    <string name="gallery_dock_crop">Decupare</string>
+    <string name="gallery_dock_delete">Ștergere</string>
+    <string name="gallery_dock_reorder">Ordine</string>
+
+    <string name="gallery_sheet_title">Exportă PDF</string>
+    <string name="gallery_sheet_done">Gata</string>
+    <string name="gallery_sheet_save">Salvează</string>
+    <string name="gallery_sheet_share">Partajează</string>
+
+    <string name="gallery_last_action">Ultima acțiune: %1$s</string>
+</resources>

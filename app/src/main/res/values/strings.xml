@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Scanner</string>
+    <string name="toggle_on">Activat</string>
+    <string name="toggle_off">Dezactivat</string>
+    <string name="open_component_gallery">Galerie componente</string>
 </resources>
