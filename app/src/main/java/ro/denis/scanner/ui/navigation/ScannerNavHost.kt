@@ -12,6 +12,7 @@ import ro.denis.scanner.BuildConfig
 import ro.denis.scanner.ui.editor.PageEditorRoute
 import ro.denis.scanner.ui.export.ExportStubScreen
 import ro.denis.scanner.ui.home.HomeRoute
+import ro.denis.scanner.ui.reorder.ReorderRoute
 
 /** Top-level navigation graph for Scanner. */
 @Composable
@@ -46,9 +47,24 @@ fun ScannerNavHost(
         ) {
             PageEditorRoute(
                 onBack = { navController.navigateUp() },
+                onReorder = { documentId ->
+                    navController.navigate(ScannerRoute.reorder(documentId))
+                },
                 onExport = { documentId ->
                     navController.navigate(ScannerRoute.export(documentId))
                 },
+            )
+        }
+        composable(
+            route = ScannerRoute.REORDER,
+            arguments = listOf(
+                navArgument(ScannerRoute.REORDER_ARG_ID) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            ReorderRoute(
+                onBack = { navController.navigateUp() },
             )
         }
         composable(

@@ -101,6 +101,7 @@ private enum class EditorScanMode {
 @Composable
 fun PageEditorRoute(
     onBack: () -> Unit,
+    onReorder: (Long) -> Unit,
     onExport: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PageEditorViewModel = hiltViewModel(),
@@ -279,7 +280,7 @@ fun PageEditorRoute(
             val page = uiState.pages.getOrNull(pagerState.currentPage)
             if (page != null) viewModel.onDeletePageRequested(page)
         },
-        onReorderClick = { viewModel.onStubActionClick(R.string.editor_reorder_stub) },
+        onReorderClick = { onReorder(viewModel.documentId) },
         onAddPagesClick = {
             val remainingSlots = DocumentScannerClient.PAGE_LIMIT - uiState.pages.size
             if (remainingSlots <= 0) {

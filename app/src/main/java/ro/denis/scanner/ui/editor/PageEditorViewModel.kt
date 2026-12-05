@@ -328,10 +328,6 @@ class PageEditorViewModel @Inject constructor(
         _events.tryEmit(PageEditorEvent.ShowMessage(messageResId))
     }
 
-    fun onStubActionClick(@StringRes messageResId: Int) {
-        _events.tryEmit(PageEditorEvent.ShowMessage(messageResId))
-    }
-
     private suspend fun flushPendingDeletedPage() {
         undoExpiryJob?.cancel()
         undoExpiryJob = null

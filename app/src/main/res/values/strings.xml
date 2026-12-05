@@ -42,7 +42,12 @@
     <string name="editor_action_reorder">Ordine</string>
     <string name="editor_action_add_pages">Adaugă pagini</string>
 
-    <string name="editor_reorder_stub">Reordonarea paginilor va fi adăugată în etapa următoare.</string>
+    <string name="reorder_title">Reordonează paginile</string>
+    <string name="reorder_done">Gata</string>
+    <string name="reorder_close">Închide</string>
+    <string name="reorder_add_pages">+ Adaugă pagini</string>
+    <string name="reorder_page_cd">Pagina %1$d din %2$d</string>
+    <string name="reorder_save_error">Nu am putut salva ordinea paginilor. Încearcă din nou.</string>
 
     <string name="filter_original">Original</string>
     <string name="filter_enhanced">Îmbunătățit</string>
