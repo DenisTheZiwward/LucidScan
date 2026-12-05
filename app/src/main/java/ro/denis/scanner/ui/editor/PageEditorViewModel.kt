@@ -1,7 +1,10 @@
 package ro.denis.scanner.ui.editor
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,11 +25,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.Document
+import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
+import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
+import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.ui.navigation.ScannerRoute
+import java.io.File
 import javax.inject.Inject
 
 /** One-shot events emitted by [PageEditorViewModel]. */
@@ -38,13 +45,28 @@ sealed interface PageEditorEvent {
     data object NavigateBack : PageEditorEvent
 }
 
-/** ViewModel managing page rotation, recropping, deletion with 5s Undo, appending, and renaming. */
+private data class FilterUiStateSlice(
+    val showSheet: Boolean = false,
+    val applyToAll: Boolean = false,
+    val previews: Map<FilterType, ImageBitmap> = emptyMap(),
+    val isGeneratingPreviews: Boolean = false,
+    val isApplying: Boolean = false,
+    val progressDone: Int = 0,
+    val progressTotal: Int = 0,
+)
+
+/**
+ * ViewModel managing page rotation, recropping, deletion with 5s Undo, appending, renaming, and
+ * OpenCV filter previews/application.
+ */
 @HiltViewModel
 class PageEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: DocumentRepository,
     private val appendScannedPagesUseCase: AppendScannedPagesUseCase,
     private val replacePageFromScanUseCase: ReplacePageFromScanUseCase,
+    private val filterProcessor: PageFilterProcessor,
+    private val applyPageFilterUseCase: ApplyPageFilterUseCase,
 ) : ViewModel() {
 
     val documentId: Long = checkNotNull(
@@ -54,12 +76,17 @@ class PageEditorViewModel @Inject constructor(
     private val isBusy = MutableStateFlow(false)
     private val showRenameSheet = MutableStateFlow(false)
     private val showDeleteDocumentSheet = MutableStateFlow(false)
+    private val filterState = MutableStateFlow(FilterUiStateSlice())
 
     private val _events = MutableSharedFlow<PageEditorEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<PageEditorEvent> = _events.asSharedFlow()
 
     private var pendingDeletedPage: Page? = null
     private var undoExpiryJob: Job? = null
+    private var previewJob: Job? = null
+    private var applyFilterJob: Job? = null
+    private var cachedPreviewKey: String? = null
+    private var rawPreviewBitmaps: Map<FilterType, Bitmap> = emptyMap()
 
     val uiState: StateFlow<PageEditorUiState> = combine(
         repository.observeDocument(documentId),
@@ -67,6 +94,7 @@ class PageEditorViewModel @Inject constructor(
         isBusy,
         showRenameSheet,
         showDeleteDocumentSheet,
+        filterState,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val document = values[0] as Document?
@@ -75,6 +103,7 @@ class PageEditorViewModel @Inject constructor(
         val busy = values[2] as Boolean
         val renameVisible = values[3] as Boolean
         val deleteVisible = values[4] as Boolean
+        val filters = values[5] as FilterUiStateSlice
 
         PageEditorUiState(
             document = document,
@@ -83,6 +112,13 @@ class PageEditorViewModel @Inject constructor(
             isBusy = busy,
             showRenameSheet = renameVisible,
             showDeleteDocumentSheet = deleteVisible,
+            showFiltersSheet = filters.showSheet,
+            applyFilterToAllPages = filters.applyToAll,
+            filterPreviews = filters.previews,
+            isGeneratingPreviews = filters.isGeneratingPreviews,
+            isApplyingFilter = filters.isApplying,
+            filterProgressDone = filters.progressDone,
+            filterProgressTotal = filters.progressTotal,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -111,6 +147,101 @@ class PageEditorViewModel @Inject constructor(
     fun onRotatePage(pageId: Long) {
         viewModelScope.launch {
             repository.rotatePageClockwise(pageId)
+        }
+    }
+
+    fun onOpenFilters(currentPage: Page) {
+        filterState.value = filterState.value.copy(showSheet = true)
+        ensurePreviewsForPage(currentPage)
+    }
+
+    fun onDismissFilters() {
+        filterState.value = filterState.value.copy(showSheet = false)
+    }
+
+    fun onFilterPageChanged(currentPage: Page) {
+        if (filterState.value.showSheet) {
+            ensurePreviewsForPage(currentPage)
+        }
+    }
+
+    fun onToggleApplyFilterToAll(enabled: Boolean, currentPage: Page?) {
+        filterState.value = filterState.value.copy(applyToAll = enabled)
+        if (enabled && currentPage != null) {
+            val targets = uiState.value.pages.filter { it.filter != currentPage.filter }
+            if (targets.isNotEmpty()) {
+                launchFilterApplication(currentPage.filter, targets)
+            }
+        }
+    }
+
+    fun onSelectFilter(filter: FilterType, currentPage: Page) {
+        val applyToAll = filterState.value.applyToAll
+        val targets = if (applyToAll) {
+            uiState.value.pages
+        } else {
+            listOf(currentPage)
+        }
+        launchFilterApplication(filter, targets)
+    }
+
+    private fun launchFilterApplication(
+        filter: FilterType,
+        targets: List<Page>,
+    ) {
+        if (targets.isEmpty()) return
+        applyFilterJob?.cancel()
+        applyFilterJob = viewModelScope.launch {
+            filterState.value = filterState.value.copy(
+                isApplying = true,
+                progressDone = 0,
+                progressTotal = targets.size,
+            )
+            val result = if (targets.size == 1) {
+                applyPageFilterUseCase.applyToPage(targets.first(), filter).map { Unit }
+            } else {
+                applyPageFilterUseCase.applyToAllPages(targets, filter) { done, total ->
+                    filterState.value = filterState.value.copy(
+                        progressDone = done,
+                        progressTotal = total,
+                    )
+                }
+            }
+            filterState.value = filterState.value.copy(
+                isApplying = false,
+                progressDone = 0,
+                progressTotal = 0,
+            )
+            if (result.isFailure) {
+                _events.tryEmit(PageEditorEvent.ShowMessage(R.string.filters_error))
+            }
+        }
+    }
+
+    private fun ensurePreviewsForPage(page: Page) {
+        val sourceFile = File(page.originalPath)
+        val key = "${page.id}:${sourceFile.absolutePath}:${sourceFile.lastModified()}"
+        if (key == cachedPreviewKey && filterState.value.previews.isNotEmpty()) return
+
+        previewJob?.cancel()
+        cachedPreviewKey = key
+        filterState.value = filterState.value.copy(
+            isGeneratingPreviews = true,
+            previews = emptyMap(),
+        )
+        previewJob = viewModelScope.launch {
+            val generated = filterProcessor.generatePreviews(sourceFile, maxDimensionPx = 400)
+            if (cachedPreviewKey != key) {
+                generated.values.forEach { if (!it.isRecycled) it.recycle() }
+                return@launch
+            }
+            val oldBitmaps = rawPreviewBitmaps
+            rawPreviewBitmaps = generated
+            filterState.value = filterState.value.copy(
+                isGeneratingPreviews = false,
+                previews = generated.mapValues { (_, bmp) -> bmp.asImageBitmap() },
+            )
+            oldBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
         }
     }
 
@@ -167,7 +298,9 @@ class PageEditorViewModel @Inject constructor(
             isBusy.value = true
             val result = replacePageFromScanUseCase(documentId, pageId, pageUri)
             isBusy.value = false
-            if (result.isFailure) {
+            if (result.isSuccess) {
+                cachedPreviewKey = null
+            } else {
                 _events.tryEmit(PageEditorEvent.ShowMessage(R.string.editor_recrop_error))
             }
         }
@@ -209,6 +342,10 @@ class PageEditorViewModel @Inject constructor(
 
     override fun onCleared() {
         undoExpiryJob?.cancel()
+        previewJob?.cancel()
+        applyFilterJob?.cancel()
+        rawPreviewBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+        rawPreviewBitmaps = emptyMap()
         val stale = pendingDeletedPage
         pendingDeletedPage = null
         if (stale != null) {

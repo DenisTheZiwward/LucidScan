@@ -1,6 +1,7 @@
 package ro.denis.scanner.ui.editor
 
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +20,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -30,8 +33,11 @@ import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
+import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
+import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.ui.navigation.ScannerRoute
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PageEditorViewModelTest {
@@ -41,12 +47,18 @@ class PageEditorViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var repository: FakeDocumentRepository
+    private lateinit var fileStore: DocumentFileStore
     private lateinit var viewModel: PageEditorViewModel
+    private lateinit var page1Original: File
+    private lateinit var page2Original: File
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         repository = FakeDocumentRepository()
+        fileStore = DocumentFileStore(tempFolder.root, testDispatcher)
+        page1Original = fileStore.createOriginalPageFile(1L, "p1.jpg").apply { writeText("orig1") }
+        page2Original = fileStore.createOriginalPageFile(1L, "p2.jpg").apply { writeText("orig2") }
         repository.seedDocument(
             Document(
                 id = 1L,
@@ -55,20 +67,27 @@ class PageEditorViewModelTest {
                 updatedAt = 1_000L,
                 pageCount = 2,
                 pdfUri = null,
-                thumbnailPath = "/tmp/p1.jpg",
+                thumbnailPath = page1Original.absolutePath,
             ),
             listOf(
-                Page(10L, 1L, 0, "/tmp/p1.jpg", null, FilterType.ORIGINAL, 0),
-                Page(11L, 1L, 1, "/tmp/p2.jpg", null, FilterType.ORIGINAL, 0),
+                Page(10L, 1L, 0, page1Original.absolutePath, null, FilterType.ORIGINAL, 0),
+                Page(11L, 1L, 1, page2Original.absolutePath, null, FilterType.ORIGINAL, 0),
             ),
         )
-        val fileStore = DocumentFileStore(tempFolder.root)
         val dummyContext = ContextWrapper(null)
+        val fakeFilterProcessor = FakePageFilterProcessor()
         viewModel = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
             appendScannedPagesUseCase = AppendScannedPagesUseCase(dummyContext, repository, fileStore),
             replacePageFromScanUseCase = ReplacePageFromScanUseCase(dummyContext, repository, fileStore),
+            filterProcessor = fakeFilterProcessor,
+            applyPageFilterUseCase = ApplyPageFilterUseCase(
+                repository,
+                fileStore,
+                fakeFilterProcessor,
+                testDispatcher,
+            ),
         )
     }
 
@@ -117,7 +136,7 @@ class PageEditorViewModelTest {
         runCurrent()
 
         assertEquals(1, viewModel.uiState.value.pages.size)
-        assertEquals("/tmp/p2.jpg", viewModel.uiState.value.pages.first().originalPath)
+        assertEquals(page2Original.absolutePath, viewModel.uiState.value.pages.first().originalPath)
         assertTrue(events.any { it is PageEditorEvent.ShowUndoDelete })
 
         advanceTimeBy(2_000L)
@@ -125,9 +144,9 @@ class PageEditorViewModelTest {
         runCurrent()
 
         assertEquals(2, viewModel.uiState.value.pages.size)
-        assertEquals("/tmp/p1.jpg", viewModel.uiState.value.pages[0].originalPath)
+        assertEquals(page1Original.absolutePath, viewModel.uiState.value.pages[0].originalPath)
         assertEquals(0, viewModel.uiState.value.pages[0].position)
-        assertEquals("/tmp/p2.jpg", viewModel.uiState.value.pages[1].originalPath)
+        assertEquals(page2Original.absolutePath, viewModel.uiState.value.pages[1].originalPath)
         assertEquals(1, viewModel.uiState.value.pages[1].position)
 
         eventJob.cancel()
@@ -141,12 +160,10 @@ class PageEditorViewModelTest {
         val eventJob = launch { viewModel.events.collect { events += it } }
         advanceUntilIdle()
 
-        // Remove second page and expire undo
         viewModel.onDeletePageRequested(viewModel.uiState.value.pages[1])
         advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.pages.size)
 
-        // Attempt deleting the only remaining page
         viewModel.onDeletePageRequested(viewModel.uiState.value.pages.first())
         advanceUntilIdle()
 
@@ -162,6 +179,69 @@ class PageEditorViewModelTest {
 
         eventJob.cancel()
         collectJob.cancel()
+    }
+
+    @Test
+    fun `selecting filter writes processed copy without touching original and Original restores null`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        val page = viewModel.uiState.value.pages.first()
+        viewModel.onSelectFilter(FilterType.ENHANCED, page)
+        advanceUntilIdle()
+
+        val enhancedPage = viewModel.uiState.value.pages.first { it.id == 10L }
+        assertEquals(FilterType.ENHANCED, enhancedPage.filter)
+        assertNotNull(enhancedPage.processedPath)
+        assertTrue(File(enhancedPage.processedPath!!).exists())
+        assertEquals("orig1", page1Original.readText())
+        assertEquals(FilterType.ORIGINAL, viewModel.uiState.value.pages[1].filter)
+
+        viewModel.onSelectFilter(FilterType.ORIGINAL, enhancedPage)
+        advanceUntilIdle()
+
+        val restoredPage = viewModel.uiState.value.pages.first { it.id == 10L }
+        assertEquals(FilterType.ORIGINAL, restoredPage.filter)
+        assertNull(restoredPage.processedPath)
+        assertFalse(File(enhancedPage.processedPath).exists())
+        assertEquals("orig1", page1Original.readText())
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `apply filter to all pages updates every page when toggle is enabled`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        val firstPage = viewModel.uiState.value.pages.first()
+        viewModel.onToggleApplyFilterToAll(enabled = true, currentPage = firstPage)
+        advanceUntilIdle()
+
+        viewModel.onSelectFilter(FilterType.BLACK_AND_WHITE, firstPage)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.pages.all { it.filter == FilterType.BLACK_AND_WHITE })
+        assertTrue(viewModel.uiState.value.pages.all { it.processedPath != null && File(it.processedPath).exists() })
+
+        collectJob.cancel()
+    }
+
+    private class FakePageFilterProcessor : PageFilterProcessor {
+        override suspend fun generatePreviews(
+            sourceFile: File,
+            maxDimensionPx: Int,
+        ): Map<FilterType, Bitmap> = emptyMap()
+
+        override suspend fun processFullResolution(
+            sourceFile: File,
+            targetFile: File,
+            filter: FilterType,
+        ): Boolean {
+            targetFile.parentFile?.mkdirs()
+            targetFile.writeText("filtered:${filter.name}")
+            return true
+        }
     }
 
     private class FakeDocumentRepository : DocumentRepository {

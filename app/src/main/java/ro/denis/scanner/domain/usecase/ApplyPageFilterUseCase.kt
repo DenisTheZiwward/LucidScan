@@ -1,0 +1,93 @@
+package ro.denis.scanner.domain.usecase
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ro.denis.scanner.data.storage.DocumentFileStore
+import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.Page
+import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.processing.filters.PageFilterProcessor
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Applies enhancement filters from `original/` into `processed/` without ever modifying original
+ * captured page images.
+ */
+@Singleton
+class ApplyPageFilterUseCase internal constructor(
+    private val repository: DocumentRepository,
+    private val fileStore: DocumentFileStore,
+    private val filterProcessor: PageFilterProcessor,
+    private val ioDispatcher: CoroutineDispatcher,
+) {
+
+    @Inject
+    constructor(
+        repository: DocumentRepository,
+        fileStore: DocumentFileStore,
+        filterProcessor: PageFilterProcessor,
+    ) : this(repository, fileStore, filterProcessor, Dispatchers.IO)
+
+    suspend fun applyToPage(
+        page: Page,
+        filter: FilterType,
+    ): Result<Page> = withContext(ioDispatcher) {
+        val oldProcessedPath = page.processedPath
+        if (filter == FilterType.ORIGINAL) {
+            val updated = page.copy(
+                filter = FilterType.ORIGINAL,
+                processedPath = null,
+            )
+            repository.updatePage(updated)
+            fileStore.deleteFileIfExists(oldProcessedPath)
+            return@withContext Result.success(updated)
+        }
+
+        val targetFile = fileStore.createProcessedPageFile(
+            docId = page.documentId,
+            pageId = page.id,
+            filter = filter,
+            rotation = 0,
+        )
+        val ok = filterProcessor.processFullResolution(
+            sourceFile = File(page.originalPath),
+            targetFile = targetFile,
+            filter = filter,
+        )
+        if (!ok) {
+            targetFile.delete()
+            return@withContext Result.failure(IllegalStateException("Filter processing failed"))
+        }
+
+        val updated = page.copy(
+            filter = filter,
+            processedPath = targetFile.absolutePath,
+        )
+        repository.updatePage(updated)
+        if (oldProcessedPath != null && oldProcessedPath != targetFile.absolutePath) {
+            fileStore.deleteFileIfExists(oldProcessedPath)
+        }
+        Result.success(updated)
+    }
+
+    suspend fun applyToAllPages(
+        pages: List<Page>,
+        filter: FilterType,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+    ): Result<Unit> {
+        val total = pages.size
+        pages.forEachIndexed { index, page ->
+            val result = applyToPage(page, filter)
+            if (result.isFailure) {
+                return Result.failure(
+                    result.exceptionOrNull() ?: IllegalStateException("Batch filter failed"),
+                )
+            }
+            onProgress(index + 1, total)
+        }
+        return Result.success(Unit)
+    }
+}

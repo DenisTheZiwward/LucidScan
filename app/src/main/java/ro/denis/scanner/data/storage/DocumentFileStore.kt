@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ro.denis.scanner.domain.model.FilterType
@@ -24,9 +25,10 @@ import javax.inject.Singleton
 @Singleton
 class DocumentFileStore internal constructor(
     private val rootDir: File,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     @Inject
-    constructor(@ApplicationContext context: Context) : this(context.filesDir)
+    constructor(@ApplicationContext context: Context) : this(context.filesDir, Dispatchers.IO)
 
     fun documentDir(docId: Long): File =
         File(File(rootDir, DOCUMENTS_DIR), docId.toString())
@@ -56,12 +58,12 @@ class DocumentFileStore internal constructor(
         return File(processedDir(docId), fileName)
     }
 
-    suspend fun deleteDocumentDirectory(docId: Long): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deleteDocumentDirectory(docId: Long): Boolean = withContext(ioDispatcher) {
         val dir = documentDir(docId)
         if (!dir.exists()) true else dir.deleteRecursively()
     }
 
-    suspend fun deleteFileIfExists(path: String?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deleteFileIfExists(path: String?): Boolean = withContext(ioDispatcher) {
         if (path.isNullOrBlank()) return@withContext true
         val file = File(path)
         if (!file.exists()) true else file.delete()
@@ -71,7 +73,7 @@ class DocumentFileStore internal constructor(
         contentResolver: ContentResolver,
         sourceUri: Uri,
         targetFile: File,
-    ) = withContext(Dispatchers.IO) {
+    ) = withContext(ioDispatcher) {
         targetFile.parentFile?.mkdirs()
         val input = contentResolver.openInputStream(sourceUri)
             ?: throw IOException("Unable to open scanned image URI: $sourceUri")

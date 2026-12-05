@@ -42,8 +42,22 @@
     <string name="editor_action_reorder">Ordine</string>
     <string name="editor_action_add_pages">Adaugă pagini</string>
 
-    <string name="editor_filters_stub">Filtrele vor fi adăugate în etapa următoare.</string>
     <string name="editor_reorder_stub">Reordonarea paginilor va fi adăugată în etapa următoare.</string>
+
+    <string name="filter_original">Original</string>
+    <string name="filter_enhanced">Îmbunătățit</string>
+    <string name="filter_sharp_color">Color clar</string>
+    <string name="filter_grayscale">Tonuri de gri</string>
+    <string name="filter_bw">Alb-negru</string>
+    <string name="filter_sharp_bw">Alb-negru clar</string>
+    <string name="filter_no_shadows">Fără umbre</string>
+
+    <string name="filters_sheet_title">Filtre</string>
+    <string name="filters_done">Gata</string>
+    <string name="filters_apply_all">Aplică la toate paginile</string>
+    <string name="filters_applying_single">Se aplică filtrul…</string>
+    <string name="filters_applying_progress">Se aplică filtrul (%1$d / %2$d)…</string>
+    <string name="filters_error">Nu am putut aplica filtrul. Încearcă din nou.</string>
     <string name="editor_processing_pages">Se actualizează documentul…</string>
     <string name="editor_recrop_error">Nu am putut înlocui pagina scanată. Încearcă din nou.</string>
     <string name="editor_add_pages_error">Nu am putut adăuga paginile noi. Încearcă din nou.</string>

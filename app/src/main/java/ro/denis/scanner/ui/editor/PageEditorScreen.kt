@@ -73,6 +73,7 @@ import coil3.request.ImageRequest
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
+import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.ui.capture.DocumentScannerClient
 import ro.denis.scanner.ui.capture.ScannerLaunchResult
@@ -191,6 +192,13 @@ fun PageEditorRoute(
         }
     }
 
+    LaunchedEffect(pagerState.currentPage, uiState.showFiltersSheet, uiState.pages) {
+        val currentPage = uiState.pages.getOrNull(pagerState.currentPage)
+        if (uiState.showFiltersSheet && currentPage != null) {
+            viewModel.onFilterPageChanged(currentPage)
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -240,7 +248,19 @@ fun PageEditorRoute(
         onConfirmRename = viewModel::onConfirmRename,
         onDismissDeleteDocument = viewModel::onDismissDeleteDocument,
         onConfirmDeleteDocument = viewModel::onConfirmDeleteDocument,
-        onFiltersClick = { viewModel.onStubActionClick(R.string.editor_filters_stub) },
+        onFiltersClick = {
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            if (page != null) viewModel.onOpenFilters(page)
+        },
+        onDismissFilters = viewModel::onDismissFilters,
+        onSelectFilter = { filter ->
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            if (page != null) viewModel.onSelectFilter(filter, page)
+        },
+        onToggleApplyFilterToAll = { enabled ->
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            viewModel.onToggleApplyFilterToAll(enabled, page)
+        },
         onRotateClick = {
             val page = uiState.pages.getOrNull(pagerState.currentPage)
             if (page != null) viewModel.onRotatePage(page.id)
@@ -292,6 +312,9 @@ fun PageEditorScreen(
     onDismissDeleteDocument: () -> Unit,
     onConfirmDeleteDocument: () -> Unit,
     onFiltersClick: () -> Unit,
+    onDismissFilters: () -> Unit,
+    onSelectFilter: (FilterType) -> Unit,
+    onToggleApplyFilterToAll: (Boolean) -> Unit,
     onRotateClick: () -> Unit,
     onCropClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -426,6 +449,7 @@ fun PageEditorScreen(
                         GlassDockAction(
                             label = stringResource(R.string.editor_action_filters),
                             icon = Icons.Rounded.Tune,
+                            selected = uiState.showFiltersSheet,
                             onClick = onFiltersClick,
                         ),
                         GlassDockAction(
@@ -494,6 +518,22 @@ fun PageEditorScreen(
                     }
                 }
             }
+
+            // Filters bottom sheet with live ~400px previews
+            val currentPage = uiState.pages.getOrNull(pagerState.currentPage)
+            FiltersBottomSheet(
+                visible = uiState.showFiltersSheet && currentPage != null,
+                selectedFilter = currentPage?.filter ?: FilterType.ORIGINAL,
+                previews = uiState.filterPreviews,
+                isGeneratingPreviews = uiState.isGeneratingPreviews,
+                isApplyingFilter = uiState.isApplyingFilter,
+                progressDone = uiState.filterProgressDone,
+                progressTotal = uiState.filterProgressTotal,
+                applyToAllPages = uiState.applyFilterToAllPages,
+                onSelectFilter = onSelectFilter,
+                onToggleApplyToAll = onToggleApplyFilterToAll,
+                onDismissRequest = onDismissFilters,
+            )
 
             // Rename document sheet
             val docName = uiState.document?.name.orEmpty()
@@ -647,7 +687,7 @@ private fun PageCanvasCard(
         val cardHeight by animateDpAsState(targetValue = targetH, label = "card_h")
 
         val file = File(page.displayPath)
-        val cacheKey = "${file.absolutePath}:${file.lastModified()}"
+        val cacheKey = "${file.absolutePath}:${file.lastModified()}:${page.filter.name}"
         val request = remember(cacheKey) {
             ImageRequest.Builder(context)
                 .data(file)

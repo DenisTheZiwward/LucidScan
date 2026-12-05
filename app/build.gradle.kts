@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.haze.blur)
     implementation(libs.coil.compose)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.opencv)
 
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
