@@ -33,6 +33,9 @@ class DocumentFileStore internal constructor(
     fun processedDir(docId: Long): File =
         File(documentDir(docId), PROCESSED_DIR).apply { mkdirs() }
 
+    fun thumbnailFile(docId: Long): File =
+        File(documentDir(docId).apply { mkdirs() }, THUMBNAIL_FILE)
+
     fun createOriginalPageFile(
         docId: Long,
         fileName: String = "page_${UUID.randomUUID()}.jpg",
@@ -64,5 +67,6 @@ class DocumentFileStore internal constructor(
         const val DOCUMENTS_DIR = "documents"
         const val ORIGINAL_DIR = "original"
         const val PROCESSED_DIR = "processed"
+        const val THUMBNAIL_FILE = "thumbnail.jpg"
     }
 }

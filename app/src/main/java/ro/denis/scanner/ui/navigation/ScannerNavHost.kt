@@ -3,10 +3,13 @@ package ro.denis.scanner.ui.navigation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import ro.denis.scanner.BuildConfig
+import ro.denis.scanner.ui.editor.PageEditorRoute
 import ro.denis.scanner.ui.home.HomeRoute
 
 /** Top-level navigation graph for Scanner. */
@@ -27,6 +30,21 @@ fun ScannerNavHost(
                 } else {
                     null
                 },
+                onOpenDocument = { documentId ->
+                    navController.navigate(ScannerRoute.pageEditor(documentId))
+                },
+            )
+        }
+        composable(
+            route = ScannerRoute.PAGE_EDITOR,
+            arguments = listOf(
+                navArgument(ScannerRoute.PAGE_EDITOR_ARG_ID) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            PageEditorRoute(
+                onBack = { navController.navigateUp() },
             )
         }
         if (BuildConfig.DEBUG) {

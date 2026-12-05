@@ -135,6 +135,13 @@ class DocumentRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun updateThumbnailPath(documentId: Long, thumbnailPath: String?) {
+        documentDao.updateThumbnailPath(
+            documentId = documentId,
+            thumbnailPath = thumbnailPath,
+        )
+    }
+
     override suspend fun countDocuments(): Int = documentDao.count()
 
     private suspend fun refreshDocumentSummary(

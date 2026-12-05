@@ -1,5 +1,12 @@
 package ro.denis.scanner.ui.home
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +35,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -38,10 +46,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -50,9 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.hazeSource
-import kotlinx.coroutines.launch
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.Document
+import ro.denis.scanner.ui.capture.DocumentScannerClient
+import ro.denis.scanner.ui.capture.ScannerLaunchResult
+import ro.denis.scanner.ui.capture.findActivity
 import ro.denis.scanner.ui.components.GlassBottomSheet
 import ro.denis.scanner.ui.components.GlassButton
 import ro.denis.scanner.ui.components.GlassButtonVariant
@@ -64,24 +75,47 @@ import ro.denis.scanner.ui.components.LiquidGlassContainer
 import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.ScannerTheme
 
-/** Stateful route composable connecting [HomeViewModel] to [HomeScreen]. */
+/** Stateful route composable connecting [HomeViewModel] and ML Kit Document Scanner to [HomeScreen]. */
 @Composable
 fun HomeRoute(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
     onOpenComponentGallery: (() -> Unit)? = null,
-    onDocumentClick: (Document) -> Unit = {},
+    onOpenDocument: (Long) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
-    val scanComingSoon = stringResource(R.string.home_scan_coming_soon)
+    val context = LocalContext.current
+    val resources = LocalResources.current
+
+    val scannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uris = DocumentScannerClient.extractPageUris(result.data)
+            if (uris.isNotEmpty()) {
+                viewModel.onScanPagesCaptured(uris)
+            }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HomeEvent.NavigateToEditor -> onOpenDocument(event.documentId)
+                is HomeEvent.ShowMessage -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(resources.getString(event.messageResId))
+                }
+            }
+        }
+    }
 
     HomeScreen(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onSearchQueryChange = viewModel::onSearchQueryChange,
-        onDocumentClick = onDocumentClick,
+        onDocumentClick = { document -> onOpenDocument(document.id) },
         onDocumentLongPress = viewModel::onDocumentLongPress,
         onDismissMenu = viewModel::onDismissMenu,
         onRequestRename = viewModel::onRequestRename,
@@ -91,9 +125,33 @@ fun HomeRoute(
         onConfirmDelete = viewModel::onConfirmDelete,
         onDismissDelete = viewModel::onDismissDelete,
         onScanClick = {
-            coroutineScope.launch {
-                snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar(scanComingSoon)
+            if (uiState.isImporting) return@HomeScreen
+            val activity = context.findActivity()
+            if (activity == null) {
+                viewModel.onScanLaunchError(R.string.scan_module_unavailable)
+                return@HomeScreen
+            }
+            DocumentScannerClient.requestScanIntent(activity) { launchResult ->
+                when (launchResult) {
+                    is ScannerLaunchResult.Ready -> {
+                        try {
+                            val request = IntentSenderRequest
+                                .Builder(launchResult.intentSender)
+                                .build()
+                            scannerLauncher.launch(request)
+                        } catch (_: Exception) {
+                            viewModel.onScanLaunchError(R.string.scan_module_unavailable)
+                        }
+                    }
+
+                    ScannerLaunchResult.PlayServicesUnavailable -> {
+                        viewModel.onScanLaunchError(R.string.scan_play_services_unavailable)
+                    }
+
+                    ScannerLaunchResult.ScannerModuleUnavailable -> {
+                        viewModel.onScanLaunchError(R.string.scan_module_unavailable)
+                    }
+                }
             }
         },
         onOpenComponentGallery = onOpenComponentGallery,
@@ -343,6 +401,44 @@ fun HomeScreen(
                             variant = GlassButtonVariant.Primary,
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                }
+            }
+
+            // Importing scanned pages overlay
+            if (uiState.isImporting) {
+                val blockInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ScannerColors.Scrim.copy(alpha = 0.55f))
+                        .clickable(
+                            interactionSource = blockInteraction,
+                            indication = null,
+                            onClick = {},
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassSurface(
+                        cornerRadius = 24.dp,
+                        modifier = Modifier.padding(horizontal = 32.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                color = ScannerColors.ElectricCyan,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.scan_importing_pages),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                 }
             }

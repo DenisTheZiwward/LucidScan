@@ -9,6 +9,7 @@ data class HomeUiState(
     val documents: List<Document> = emptyList(),
     val searchQuery: String = "",
     val isLoading: Boolean = true,
+    val isImporting: Boolean = false,
     val menuDocument: Document? = null,
     val renameDocument: Document? = null,
     val deleteDocument: Document? = null,

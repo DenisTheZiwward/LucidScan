@@ -65,4 +65,16 @@ class DocumentFileStoreTest {
         assertTrue(deleted)
         assertFalse(store.documentDir(9L).exists())
     }
+
+    @Test
+    fun `thumbnailFile lives inside document directory separate from original`() {
+        val store = DocumentFileStore(tempFolder.root)
+        val thumb = store.thumbnailFile(docId = 15L)
+
+        assertEquals(
+            File(tempFolder.root, "documents/15/thumbnail.jpg").path,
+            thumb.path,
+        )
+        assertTrue(store.documentDir(15L).exists())
+    }
 }

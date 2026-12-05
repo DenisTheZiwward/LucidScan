@@ -39,5 +39,7 @@ interface DocumentRepository {
 
     suspend fun updateDocumentPdfUri(documentId: Long, pdfUri: String?)
 
+    suspend fun updateThumbnailPath(documentId: Long, thumbnailPath: String?)
+
     suspend fun countDocuments(): Int
 }

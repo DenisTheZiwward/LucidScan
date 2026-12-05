@@ -46,6 +46,9 @@ interface DocumentDao {
     @Query("UPDATE documents SET pdfUri = :pdfUri, updatedAt = :updatedAt WHERE id = :documentId")
     suspend fun updatePdfUri(documentId: Long, pdfUri: String?, updatedAt: Long)
 
+    @Query("UPDATE documents SET thumbnailPath = :thumbnailPath WHERE id = :documentId")
+    suspend fun updateThumbnailPath(documentId: Long, thumbnailPath: String?)
+
     @Query("DELETE FROM documents WHERE id = :documentId")
     suspend fun deleteById(documentId: Long)
 
