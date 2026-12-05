@@ -29,6 +29,12 @@ interface PageDao {
     @Query("UPDATE pages SET position = :position WHERE id = :pageId")
     suspend fun updatePosition(pageId: Long, position: Int)
 
+    @Query(
+        "UPDATE pages SET position = position + 1 " +
+            "WHERE documentId = :documentId AND position >= :fromPosition",
+    )
+    suspend fun shiftPositionsUpFrom(documentId: Long, fromPosition: Int)
+
     @Query("DELETE FROM pages WHERE id = :pageId")
     suspend fun deleteById(pageId: Long)
 

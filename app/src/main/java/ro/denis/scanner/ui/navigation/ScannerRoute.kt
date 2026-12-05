@@ -6,6 +6,10 @@ object ScannerRoute {
     const val COMPONENT_GALLERY = "component_gallery"
     const val PAGE_EDITOR_ARG_ID = "documentId"
     const val PAGE_EDITOR = "editor/{$PAGE_EDITOR_ARG_ID}"
+    const val EXPORT_ARG_ID = "documentId"
+    const val EXPORT = "export/{$EXPORT_ARG_ID}"
 
     fun pageEditor(documentId: Long): String = "editor/$documentId"
+
+    fun export(documentId: Long): String = "export/$documentId"
 }

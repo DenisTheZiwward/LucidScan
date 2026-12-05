@@ -10,15 +10,13 @@ import ro.denis.scanner.data.storage.ThumbnailGenerator
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.repository.DocumentRepository
 import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Copies ML Kit scanned JPEG URIs into app-private `original/` storage, persists ordered [Document]
- * and [Page] rows in Room, and generates the document thumbnail.
+ * Copies ML Kit scanned JPEG URIs into app-private `original/` storage, persists ordered
+ * document and page rows in Room, and generates the document thumbnail.
  */
 @Singleton
 class ImportScannedPagesUseCase @Inject constructor(
@@ -48,7 +46,7 @@ class ImportScannedPagesUseCase @Inject constructor(
                     docId = docId,
                     fileName = "page_${index + 1}_${UUID.randomUUID()}.jpg",
                 )
-                copyUriToFile(uri, targetFile)
+                fileStore.copyUriToFile(context.contentResolver, uri, targetFile)
                 if (index == 0) {
                     firstPageFile = targetFile
                 }
@@ -77,17 +75,6 @@ class ImportScannedPagesUseCase @Inject constructor(
                 // Best-effort cleanup after failed import
             }
             Result.failure(t)
-        }
-    }
-
-    private fun copyUriToFile(sourceUri: Uri, targetFile: File) {
-        targetFile.parentFile?.mkdirs()
-        val input = context.contentResolver.openInputStream(sourceUri)
-            ?: throw IOException("Unable to open scanned image URI: $sourceUri")
-        input.use { inStream ->
-            FileOutputStream(targetFile).use { outStream ->
-                inStream.copyTo(outStream)
-            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package ro.denis.scanner.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +37,8 @@ data class GlassDockAction(
 )
 
 /**
- * Floating Liquid Glass bottom dock displaying evenly distributed tool actions.
+ * Floating Liquid Glass bottom dock displaying tool actions evenly (<= 5 items) or horizontally
+ * scrollable (> 5 items) so labels remain readable without truncation.
  */
 @Composable
 fun GlassBottomDock(
@@ -51,17 +55,31 @@ fun GlassBottomDock(
         modifier = outerModifier,
         cornerRadius = 28.dp,
     ) {
+        val useScrollableRow = actions.size > 5
+        val rowModifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (useScrollableRow) {
+                    Modifier.horizontalScroll(rememberScrollState())
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 8.dp, vertical = 10.dp)
+
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = rowModifier,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             actions.forEach { action ->
                 DockActionItem(
                     action = action,
-                    modifier = Modifier.weight(1f),
+                    modifier = if (useScrollableRow) {
+                        Modifier.widthIn(min = 66.dp)
+                    } else {
+                        Modifier.weight(1f)
+                    },
                 )
             }
         }
@@ -89,7 +107,7 @@ private fun DockActionItem(
                 role = Role.Button,
                 onClick = action.onClick,
             )
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

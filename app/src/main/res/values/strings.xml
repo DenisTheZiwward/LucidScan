@@ -31,9 +31,30 @@
 
     <string name="editor_back">Înapoi</string>
     <string name="editor_default_title">Document</string>
+    <string name="editor_export">Exportă</string>
     <string name="editor_page_cd">Pagina %1$d din %2$d</string>
-    <string name="editor_stub_hint">Editorul de pagini și filtrele vor fi adăugate în etapele următoare.</string>
     <string name="editor_no_pages">Acest document nu are încă pagini.</string>
+
+    <string name="editor_action_filters">Filtre</string>
+    <string name="editor_action_rotate">Rotește</string>
+    <string name="editor_action_crop">Decupează</string>
+    <string name="editor_action_delete">Șterge</string>
+    <string name="editor_action_reorder">Ordine</string>
+    <string name="editor_action_add_pages">Adaugă pagini</string>
+
+    <string name="editor_filters_stub">Filtrele vor fi adăugate în etapa următoare.</string>
+    <string name="editor_reorder_stub">Reordonarea paginilor va fi adăugată în etapa următoare.</string>
+    <string name="editor_processing_pages">Se actualizează documentul…</string>
+    <string name="editor_recrop_error">Nu am putut înlocui pagina scanată. Încearcă din nou.</string>
+    <string name="editor_add_pages_error">Nu am putut adăuga paginile noi. Încearcă din nou.</string>
+    <string name="editor_page_limit_reached">Documentul a atins limita maximă de 50 de pagini.</string>
+    <string name="editor_page_deleted">Pagină ștearsă</string>
+    <string name="editor_undo">Anulează</string>
+    <string name="editor_delete_last_title">Ștergi documentul?</string>
+    <string name="editor_delete_last_message">Aceasta este ultima pagină din „%1$s”. Dacă o ștergi, întregul document va fi eliminat definitiv.</string>
+
+    <string name="export_stub_title">Exportă PDF</string>
+    <string name="export_stub_hint">Exportul PDF și partajarea vor fi disponibile în etapa următoare.</string>
 
     <plurals name="page_count">
         <item quantity="one">%d pagină</item>

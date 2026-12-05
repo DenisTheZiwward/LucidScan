@@ -10,6 +10,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ro.denis.scanner.BuildConfig
 import ro.denis.scanner.ui.editor.PageEditorRoute
+import ro.denis.scanner.ui.export.ExportStubScreen
 import ro.denis.scanner.ui.home.HomeRoute
 
 /** Top-level navigation graph for Scanner. */
@@ -44,6 +45,21 @@ fun ScannerNavHost(
             ),
         ) {
             PageEditorRoute(
+                onBack = { navController.navigateUp() },
+                onExport = { documentId ->
+                    navController.navigate(ScannerRoute.export(documentId))
+                },
+            )
+        }
+        composable(
+            route = ScannerRoute.EXPORT,
+            arguments = listOf(
+                navArgument(ScannerRoute.EXPORT_ARG_ID) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            ExportStubScreen(
                 onBack = { navController.navigateUp() },
             )
         }

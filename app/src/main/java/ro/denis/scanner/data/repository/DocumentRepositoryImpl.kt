@@ -11,10 +11,12 @@ import ro.denis.scanner.data.local.entity.PageEntity
 import ro.denis.scanner.data.local.mapper.toDomain
 import ro.denis.scanner.data.local.mapper.toEntity
 import ro.denis.scanner.data.storage.DocumentFileStore
+import ro.denis.scanner.data.storage.ThumbnailGenerator
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.repository.DocumentRepository
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +27,7 @@ class DocumentRepositoryImpl @Inject constructor(
     private val documentDao: DocumentDao,
     private val pageDao: PageDao,
     private val fileStore: DocumentFileStore,
+    private val thumbnailGenerator: ThumbnailGenerator,
 ) : DocumentRepository {
 
     override fun observeDocuments(query: String): Flow<List<Document>> {
@@ -91,19 +94,60 @@ class DocumentRepositoryImpl @Inject constructor(
                 rotation = rotation,
             ),
         )
-        refreshDocumentSummary(documentId, updatedAt)
+        refreshDocumentSummary(documentId, updatedAt, regenerateThumb = nextPos == 0)
         pageId
     }
 
     override suspend fun updatePage(page: Page) {
         database.withTransaction {
             pageDao.update(page.toEntity())
-            refreshDocumentSummary(page.documentId)
+            refreshDocumentSummary(page.documentId, regenerateThumb = page.position == 0)
         }
     }
 
+    override suspend fun rotatePageClockwise(pageId: Long): Page? {
+        val existing = pageDao.getById(pageId) ?: return null
+        val newRotation = ((existing.rotation + 90) % 360 + 360) % 360
+        val updated = existing.copy(rotation = newRotation)
+        database.withTransaction {
+            pageDao.update(updated)
+            refreshDocumentSummary(
+                documentId = existing.documentId,
+                regenerateThumb = existing.position == 0,
+            )
+        }
+        return updated.toDomain()
+    }
+
+    override suspend fun replacePageOriginal(pageId: Long, newOriginalPath: String): Page? {
+        val existing = pageDao.getById(pageId) ?: return null
+        val updated = existing.copy(
+            originalPath = newOriginalPath,
+            processedPath = null,
+            filter = FilterType.ORIGINAL.name,
+            rotation = 0,
+        )
+        database.withTransaction {
+            pageDao.update(updated)
+            refreshDocumentSummary(
+                documentId = existing.documentId,
+                regenerateThumb = existing.position == 0,
+            )
+        }
+        if (existing.originalPath != newOriginalPath) {
+            fileStore.deleteFileIfExists(existing.originalPath)
+        }
+        fileStore.deleteFileIfExists(existing.processedPath)
+        return updated.toDomain()
+    }
+
     override suspend fun deletePage(pageId: Long) {
-        val existing = pageDao.getById(pageId) ?: return
+        val removed = deletePageKeepingFiles(pageId) ?: return
+        purgePageFiles(removed)
+    }
+
+    override suspend fun deletePageKeepingFiles(pageId: Long): Page? {
+        val existing = pageDao.getById(pageId) ?: return null
         database.withTransaction {
             pageDao.deleteById(pageId)
             val remaining = pageDao.getPagesForDocument(existing.documentId)
@@ -112,10 +156,27 @@ class DocumentRepositoryImpl @Inject constructor(
                     pageDao.updatePosition(entity.id, index)
                 }
             }
-            refreshDocumentSummary(existing.documentId)
+            refreshDocumentSummary(
+                documentId = existing.documentId,
+                regenerateThumb = existing.position == 0,
+            )
         }
-        fileStore.deleteFileIfExists(existing.processedPath)
-        fileStore.deleteFileIfExists(existing.originalPath)
+        return existing.toDomain()
+    }
+
+    override suspend fun restorePage(page: Page): Long = database.withTransaction {
+        pageDao.shiftPositionsUpFrom(page.documentId, page.position)
+        val restoredId = pageDao.insert(page.copy(id = 0L).toEntity())
+        refreshDocumentSummary(
+            documentId = page.documentId,
+            regenerateThumb = page.position == 0,
+        )
+        restoredId
+    }
+
+    override suspend fun purgePageFiles(page: Page) {
+        fileStore.deleteFileIfExists(page.processedPath)
+        fileStore.deleteFileIfExists(page.originalPath)
     }
 
     override suspend fun reorderPages(documentId: Long, orderedPageIds: List<Long>) {
@@ -123,7 +184,7 @@ class DocumentRepositoryImpl @Inject constructor(
             orderedPageIds.forEachIndexed { index, pageId ->
                 pageDao.updatePosition(pageId, index)
             }
-            refreshDocumentSummary(documentId)
+            refreshDocumentSummary(documentId, regenerateThumb = true)
         }
     }
 
@@ -147,14 +208,41 @@ class DocumentRepositoryImpl @Inject constructor(
     private suspend fun refreshDocumentSummary(
         documentId: Long,
         updatedAt: Long = System.currentTimeMillis(),
+        regenerateThumb: Boolean = false,
     ) {
         val pages = pageDao.getPagesForDocument(documentId)
         val firstPage = pages.firstOrNull()
-        val thumbnailPath = firstPage?.processedPath ?: firstPage?.originalPath
+        val currentDoc = documentDao.getById(documentId)
+        val existingThumb = currentDoc?.thumbnailPath
+
+        val resolvedThumbPath = when {
+            firstPage == null -> {
+                fileStore.deleteFileIfExists(existingThumb)
+                null
+            }
+            regenerateThumb -> {
+                val sourceFile = File(firstPage.processedPath ?: firstPage.originalPath)
+                val targetFile = fileStore.thumbnailFile(documentId)
+                if (
+                    thumbnailGenerator.generateThumbnail(
+                        sourceFile = sourceFile,
+                        targetFile = targetFile,
+                        extraRotationDegrees = firstPage.rotation,
+                    )
+                ) {
+                    targetFile.absolutePath
+                } else {
+                    firstPage.processedPath ?: firstPage.originalPath
+                }
+            }
+            existingThumb != null && File(existingThumb).exists() -> existingThumb
+            else -> firstPage.processedPath ?: firstPage.originalPath
+        }
+
         documentDao.updateMetadata(
             documentId = documentId,
             pageCount = pages.size,
-            thumbnailPath = thumbnailPath,
+            thumbnailPath = resolvedThumbPath,
             updatedAt = updatedAt,
         )
     }

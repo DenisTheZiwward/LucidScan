@@ -1,11 +1,15 @@
 package ro.denis.scanner.data.storage
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ro.denis.scanner.domain.model.FilterType
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -61,6 +65,21 @@ class DocumentFileStore internal constructor(
         if (path.isNullOrBlank()) return@withContext true
         val file = File(path)
         if (!file.exists()) true else file.delete()
+    }
+
+    suspend fun copyUriToFile(
+        contentResolver: ContentResolver,
+        sourceUri: Uri,
+        targetFile: File,
+    ) = withContext(Dispatchers.IO) {
+        targetFile.parentFile?.mkdirs()
+        val input = contentResolver.openInputStream(sourceUri)
+            ?: throw IOException("Unable to open scanned image URI: $sourceUri")
+        input.use { inStream ->
+            FileOutputStream(targetFile).use { outStream ->
+                inStream.copyTo(outStream)
+            }
+        }
     }
 
     private companion object {

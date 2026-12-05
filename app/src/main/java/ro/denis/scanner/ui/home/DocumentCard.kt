@@ -26,12 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.ui.components.GlassSurface
@@ -96,10 +98,19 @@ fun DocumentCard(
                     .background(Color(0xFFF1F5F9)),
                 contentAlignment = Alignment.Center,
             ) {
+                val context = LocalContext.current
                 val thumbnailFile = document.thumbnailPath?.let(::File)?.takeIf { it.exists() }
                 if (thumbnailFile != null) {
+                    val cacheKey = "${thumbnailFile.absolutePath}:${thumbnailFile.lastModified()}"
+                    val request = remember(cacheKey) {
+                        ImageRequest.Builder(context)
+                            .data(thumbnailFile)
+                            .memoryCacheKey(cacheKey)
+                            .diskCacheKey(cacheKey)
+                            .build()
+                    }
                     AsyncImage(
-                        model = thumbnailFile,
+                        model = request,
                         contentDescription = stringResource(
                             R.string.home_document_preview_cd,
                             document.name,

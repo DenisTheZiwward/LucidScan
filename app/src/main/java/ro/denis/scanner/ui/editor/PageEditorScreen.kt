@@ -1,11 +1,22 @@
 package ro.denis.scanner.ui.editor
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -14,60 +25,282 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.launch
 import ro.denis.scanner.R
+import ro.denis.scanner.domain.model.Page
+import ro.denis.scanner.ui.capture.DocumentScannerClient
+import ro.denis.scanner.ui.capture.ScannerLaunchResult
+import ro.denis.scanner.ui.capture.findActivity
+import ro.denis.scanner.ui.components.GlassBottomDock
+import ro.denis.scanner.ui.components.GlassBottomSheet
+import ro.denis.scanner.ui.components.GlassButton
+import ro.denis.scanner.ui.components.GlassButtonVariant
+import ro.denis.scanner.ui.components.GlassDockAction
 import ro.denis.scanner.ui.components.GlassIconButton
 import ro.denis.scanner.ui.components.GlassSurface
+import ro.denis.scanner.ui.components.GlassTextField
 import ro.denis.scanner.ui.components.GlassTopBar
 import ro.denis.scanner.ui.components.LiquidGlassContainer
 import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.tabularNums
 import java.io.File
 
-/** Route composable connecting [PageEditorViewModel] to the Page Editor stub screen. */
+private enum class EditorScanMode {
+    RECROP_CURRENT,
+    ADD_PAGES,
+}
+
+/** Route composable connecting [PageEditorViewModel] and ML Kit scanner to [PageEditorScreen]. */
 @Composable
 fun PageEditorRoute(
     onBack: () -> Unit,
+    onExport: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PageEditorViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { uiState.pages.size },
+    )
+
+    var pendingScanMode by remember { mutableStateOf<EditorScanMode?>(null) }
+    var pendingRecropPageId by remember { mutableStateOf<Long?>(null) }
+
+    val scannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val mode = pendingScanMode
+        val recropId = pendingRecropPageId
+        pendingScanMode = null
+        pendingRecropPageId = null
+
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uris = DocumentScannerClient.extractPageUris(result.data)
+            when (mode) {
+                EditorScanMode.RECROP_CURRENT -> {
+                    val firstUri = uris.firstOrNull()
+                    if (firstUri != null && recropId != null) {
+                        viewModel.onRecropPageCaptured(recropId, firstUri)
+                    }
+                }
+
+                EditorScanMode.ADD_PAGES -> {
+                    if (uris.isNotEmpty()) {
+                        viewModel.onAdditionalPagesCaptured(uris)
+                    }
+                }
+
+                null -> Unit
+            }
+        }
+    }
+
+    fun launchScanner(mode: EditorScanMode, pageLimit: Int, recropPageId: Long? = null) {
+        if (uiState.isBusy) return
+        val activity = context.findActivity()
+        if (activity == null) {
+            viewModel.onScanLaunchError(R.string.scan_module_unavailable)
+            return
+        }
+        pendingScanMode = mode
+        pendingRecropPageId = recropPageId
+        DocumentScannerClient.requestScanIntent(activity, pageLimit = pageLimit) { launchResult ->
+            when (launchResult) {
+                is ScannerLaunchResult.Ready -> {
+                    try {
+                        scannerLauncher.launch(
+                            IntentSenderRequest.Builder(launchResult.intentSender).build(),
+                        )
+                    } catch (_: Exception) {
+                        pendingScanMode = null
+                        pendingRecropPageId = null
+                        viewModel.onScanLaunchError(R.string.scan_module_unavailable)
+                    }
+                }
+
+                ScannerLaunchResult.PlayServicesUnavailable -> {
+                    pendingScanMode = null
+                    pendingRecropPageId = null
+                    viewModel.onScanLaunchError(R.string.scan_play_services_unavailable)
+                }
+
+                ScannerLaunchResult.ScannerModuleUnavailable -> {
+                    pendingScanMode = null
+                    pendingRecropPageId = null
+                    viewModel.onScanLaunchError(R.string.scan_module_unavailable)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.pages.size) {
+        if (uiState.pages.isNotEmpty() && pagerState.currentPage >= uiState.pages.size) {
+            pagerState.scrollToPage(uiState.pages.lastIndex)
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is PageEditorEvent.ShowMessage -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(resources.getString(event.messageResId))
+                }
+
+                is PageEditorEvent.ShowUndoDelete -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.editor_page_deleted),
+                            actionLabel = resources.getString(R.string.editor_undo),
+                            duration = SnackbarDuration.Indefinite,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.onUndoDeletePage()
+                        }
+                    }
+                }
+
+                PageEditorEvent.DismissUndoSnackbar -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                }
+
+                is PageEditorEvent.ScrollToPage -> {
+                    val count = uiState.pages.size
+                    if (count > 0) {
+                        pagerState.animateScrollToPage(event.index.coerceIn(0, count - 1))
+                    }
+                }
+
+                PageEditorEvent.NavigateBack -> onBack()
+            }
+        }
+    }
+
     PageEditorScreen(
         uiState = uiState,
+        pagerState = pagerState,
+        snackbarHostState = snackbarHostState,
         onBack = onBack,
+        onTitleClick = viewModel::onOpenRename,
+        onExportClick = { onExport(viewModel.documentId) },
+        onDismissRename = viewModel::onDismissRename,
+        onConfirmRename = viewModel::onConfirmRename,
+        onDismissDeleteDocument = viewModel::onDismissDeleteDocument,
+        onConfirmDeleteDocument = viewModel::onConfirmDeleteDocument,
+        onFiltersClick = { viewModel.onStubActionClick(R.string.editor_filters_stub) },
+        onRotateClick = {
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            if (page != null) viewModel.onRotatePage(page.id)
+        },
+        onCropClick = {
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            if (page != null) {
+                launchScanner(
+                    mode = EditorScanMode.RECROP_CURRENT,
+                    pageLimit = 1,
+                    recropPageId = page.id,
+                )
+            }
+        },
+        onDeleteClick = {
+            val page = uiState.pages.getOrNull(pagerState.currentPage)
+            if (page != null) viewModel.onDeletePageRequested(page)
+        },
+        onReorderClick = { viewModel.onStubActionClick(R.string.editor_reorder_stub) },
+        onAddPagesClick = {
+            val remainingSlots = DocumentScannerClient.PAGE_LIMIT - uiState.pages.size
+            if (remainingSlots <= 0) {
+                viewModel.onScanLaunchError(R.string.editor_page_limit_reached)
+            } else {
+                launchScanner(
+                    mode = EditorScanMode.ADD_PAGES,
+                    pageLimit = remainingSlots,
+                )
+            }
+        },
         modifier = modifier,
     )
 }
 
 /**
- * Stage 3 Page Editor stub screen showing the captured document name, swipeable ordered pages,
- * and a `current / total` page indicator pill.
+ * Interactive Liquid Glass Page Editor screen with swipeable opaque page preview, page counter,
+ * renameable title, Export button, and 6-tool bottom dock.
  */
 @Composable
 fun PageEditorScreen(
     uiState: PageEditorUiState,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
+    onTitleClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onDismissRename: () -> Unit,
+    onConfirmRename: (String) -> Unit,
+    onDismissDeleteDocument: () -> Unit,
+    onConfirmDeleteDocument: () -> Unit,
+    onFiltersClick: () -> Unit,
+    onRotateClick: () -> Unit,
+    onCropClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onReorderClick: () -> Unit,
+    onAddPagesClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val visualRotationMap = remember { mutableStateMapOf<Long, Float>() }
+
     LiquidGlassContainer(modifier = modifier.fillMaxSize()) { hazeState ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -78,12 +311,22 @@ fun PageEditorScreen(
             ) {
                 GlassTopBar(
                     title = uiState.document?.name ?: stringResource(R.string.editor_default_title),
+                    onTitleClick = if (uiState.document != null) onTitleClick else null,
+                    titleTrailingIcon = if (uiState.document != null) Icons.Rounded.Edit else null,
                     navigationIcon = {
                         GlassIconButton(
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.editor_back),
                             onClick = onBack,
                             size = 40.dp,
+                        )
+                    },
+                    actions = {
+                        GlassButton(
+                            text = stringResource(R.string.editor_export),
+                            onClick = onExportClick,
+                            variant = GlassButtonVariant.Primary,
+                            enabled = uiState.pages.isNotEmpty(),
                         )
                     },
                 )
@@ -119,10 +362,6 @@ fun PageEditorScreen(
                         }
 
                         else -> {
-                            val pagerState = rememberPagerState(
-                                initialPage = 0,
-                                pageCount = { uiState.pages.size },
-                            )
                             Column(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -130,53 +369,50 @@ fun PageEditorScreen(
                             ) {
                                 HorizontalPager(
                                     state = pagerState,
-                                    contentPadding = PaddingValues(horizontal = 32.dp),
+                                    contentPadding = PaddingValues(horizontal = 24.dp),
                                     pageSpacing = 16.dp,
+                                    key = { index -> uiState.pages.getOrNull(index)?.id ?: index },
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxWidth(),
                                 ) { pageIndex ->
-                                    val page = uiState.pages[pageIndex]
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(3f / 4f)
-                                                .shadow(
-                                                    elevation = 20.dp,
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    clip = false,
-                                                )
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(Color.White),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            AsyncImage(
-                                                model = File(page.displayPath),
-                                                contentDescription = stringResource(
-                                                    R.string.editor_page_cd,
-                                                    pageIndex + 1,
-                                                    uiState.pages.size,
-                                                ),
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                    val page = uiState.pages.getOrNull(pageIndex)
+                                    if (page != null) {
+                                        val targetVisualRotation = remember(page.id, page.rotation) {
+                                            val previous = visualRotationMap[page.id]
+                                            val next = if (previous == null) {
+                                                page.rotation.toFloat()
+                                            } else {
+                                                val prevMod = ((previous.toInt() % 360) + 360) % 360
+                                                val delta = ((page.rotation - prevMod) % 360 + 360) % 360
+                                                previous + delta.toFloat()
+                                            }
+                                            visualRotationMap[page.id] = next
+                                            next
                                         }
+                                        PageCanvasCard(
+                                            page = page,
+                                            pageIndex = pageIndex,
+                                            totalPages = uiState.pages.size,
+                                            targetRotationDegrees = targetVisualRotation,
+                                        )
                                     }
                                 }
 
+                                val currentDisplayPage = (pagerState.currentPage + 1)
+                                    .coerceIn(1, uiState.pages.size)
                                 GlassSurface(
                                     cornerRadius = 24.dp,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
                                 ) {
                                     Text(
-                                        text = "${pagerState.currentPage + 1} / ${uiState.pages.size}",
+                                        text = "$currentDisplayPage / ${uiState.pages.size}",
                                         style = MaterialTheme.typography.labelMedium.tabularNums,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(
+                                            horizontal = 16.dp,
+                                            vertical = 8.dp,
+                                        ),
                                     )
                                 }
                             }
@@ -184,23 +420,267 @@ fun PageEditorScreen(
                     }
                 }
 
-                GlassSurface(
-                    cornerRadius = 24.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_stub_hint),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                GlassBottomDock(
+                    applyNavigationBarPadding = false,
+                    actions = listOf(
+                        GlassDockAction(
+                            label = stringResource(R.string.editor_action_filters),
+                            icon = Icons.Rounded.Tune,
+                            onClick = onFiltersClick,
+                        ),
+                        GlassDockAction(
+                            label = stringResource(R.string.editor_action_rotate),
+                            icon = Icons.AutoMirrored.Rounded.RotateRight,
+                            onClick = onRotateClick,
+                        ),
+                        GlassDockAction(
+                            label = stringResource(R.string.editor_action_crop),
+                            icon = Icons.Rounded.Crop,
+                            onClick = onCropClick,
+                        ),
+                        GlassDockAction(
+                            label = stringResource(R.string.editor_action_delete),
+                            icon = Icons.Rounded.DeleteOutline,
+                            onClick = onDeleteClick,
+                        ),
+                        GlassDockAction(
+                            label = stringResource(R.string.editor_action_reorder),
+                            icon = Icons.Rounded.GridView,
+                            onClick = onReorderClick,
+                        ),
+                        GlassDockAction(
+                            label = stringResource(R.string.editor_action_add_pages),
+                            icon = Icons.Rounded.AddPhotoAlternate,
+                            onClick = onAddPagesClick,
+                        ),
+                    ),
+                )
+            }
+
+            // Floating Glass Snackbar with Undo support
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 98.dp),
+            ) { data ->
+                GlassSurface(cornerRadius = 20.dp) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 6.dp),
+                        )
+                        val actionLabel = data.visuals.actionLabel
+                        if (actionLabel != null) {
+                            TextButton(onClick = { data.performAction() }) {
+                                Text(
+                                    text = actionLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ScannerColors.ElectricCyan,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Rename document sheet
+            val docName = uiState.document?.name.orEmpty()
+            var draftName by remember(uiState.showRenameSheet, docName) {
+                mutableStateOf(docName)
+            }
+            GlassBottomSheet(
+                visible = uiState.showRenameSheet,
+                onDismissRequest = onDismissRename,
+                title = stringResource(R.string.home_rename_title),
+            ) {
+                GlassTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    label = stringResource(R.string.home_rename_label),
+                    placeholder = stringResource(R.string.home_rename_placeholder),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (draftName.trim().isNotEmpty()) {
+                                onConfirmRename(draftName)
+                            }
+                        },
+                    ),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismissRename,
+                        variant = GlassButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.action_save),
+                        onClick = { onConfirmRename(draftName) },
+                        variant = GlassButtonVariant.Primary,
+                        enabled = draftName.trim().isNotEmpty(),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
+
+            // Delete last page / document confirmation sheet
+            GlassBottomSheet(
+                visible = uiState.showDeleteDocumentSheet,
+                onDismissRequest = onDismissDeleteDocument,
+                title = stringResource(R.string.editor_delete_last_title),
+            ) {
+                Text(
+                    text = stringResource(R.string.editor_delete_last_message, docName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismissDeleteDocument,
+                        variant = GlassButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.action_delete),
+                        onClick = onConfirmDeleteDocument,
+                        variant = GlassButtonVariant.Primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // Processing overlay while recropping or appending pages
+            if (uiState.isBusy) {
+                val blockInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ScannerColors.Scrim.copy(alpha = 0.55f))
+                        .clickable(
+                            interactionSource = blockInteraction,
+                            indication = null,
+                            onClick = {},
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GlassSurface(
+                        cornerRadius = 24.dp,
+                        modifier = Modifier.padding(horizontal = 32.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                color = ScannerColors.ElectricCyan,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.editor_processing_pages),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageCanvasCard(
+    page: Page,
+    pageIndex: Int,
+    totalPages: Int,
+    targetRotationDegrees: Float,
+) {
+    val context = LocalContext.current
+    val animatedRotation by animateFloatAsState(
+        targetValue = targetRotationDegrees,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "page_rotation",
+    )
+
+    val isQuarterTurn = (page.rotation % 180) != 0
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val ratio = 3f / 4f
+        val targetW = if (isQuarterTurn) {
+            min(maxHeight, maxWidth * ratio)
+        } else {
+            min(maxWidth, maxHeight * ratio)
+        }
+        val targetH = targetW / ratio
+
+        val cardWidth by animateDpAsState(targetValue = targetW, label = "card_w")
+        val cardHeight by animateDpAsState(targetValue = targetH, label = "card_h")
+
+        val file = File(page.displayPath)
+        val cacheKey = "${file.absolutePath}:${file.lastModified()}"
+        val request = remember(cacheKey) {
+            ImageRequest.Builder(context)
+                .data(file)
+                .memoryCacheKey(cacheKey)
+                .diskCacheKey(cacheKey)
+                .build()
+        }
+
+        Box(
+            modifier = Modifier
+                .size(width = cardWidth, height = cardHeight)
+                .graphicsLayer {
+                    rotationZ = animatedRotation
+                }
+                .shadow(
+                    elevation = 20.dp,
+                    shape = RoundedCornerShape(12.dp),
+                    clip = false,
+                )
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = request,
+                contentDescription = stringResource(
+                    R.string.editor_page_cd,
+                    pageIndex + 1,
+                    totalPages,
+                ),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

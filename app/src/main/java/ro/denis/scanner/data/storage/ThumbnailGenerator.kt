@@ -24,6 +24,7 @@ class ThumbnailGenerator @Inject constructor() {
         sourceFile: File,
         targetFile: File,
         maxDimensionPx: Int = DEFAULT_MAX_DIMENSION_PX,
+        extraRotationDegrees: Int = 0,
     ): Boolean = withContext(Dispatchers.IO) {
         if (!sourceFile.exists() || maxDimensionPx <= 0) return@withContext false
 
@@ -43,7 +44,7 @@ class ThumbnailGenerator @Inject constructor() {
         var oriented: Bitmap? = null
         var scaled: Bitmap? = null
         try {
-            val rotationDegrees = readExifRotationDegrees(sourceFile)
+            val rotationDegrees = ((readExifRotationDegrees(sourceFile) + extraRotationDegrees) % 360 + 360) % 360
             oriented = if (rotationDegrees != 0) {
                 val matrix = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
                 Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)

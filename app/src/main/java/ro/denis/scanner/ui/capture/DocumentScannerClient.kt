@@ -21,22 +21,22 @@ sealed interface ScannerLaunchResult {
 
 /**
  * Configures and invokes Google ML Kit Document Scanner with the fixed project options:
- * `SCANNER_MODE_BASE`, gallery import allowed, 50-page limit, and JPEG result format.
+ * `SCANNER_MODE_BASE`, gallery import allowed, up to 50 pages, and JPEG result format.
  */
 object DocumentScannerClient {
     const val PAGE_LIMIT = 50
 
-    private val options: GmsDocumentScannerOptions by lazy {
+    private fun buildOptions(pageLimit: Int): GmsDocumentScannerOptions =
         GmsDocumentScannerOptions.Builder()
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
             .setGalleryImportAllowed(true)
-            .setPageLimit(PAGE_LIMIT)
+            .setPageLimit(pageLimit.coerceIn(1, PAGE_LIMIT))
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .build()
-    }
 
     fun requestScanIntent(
         activity: Activity,
+        pageLimit: Int = PAGE_LIMIT,
         onResult: (ScannerLaunchResult) -> Unit,
     ) {
         val playServicesStatus = GoogleApiAvailability
@@ -47,7 +47,7 @@ object DocumentScannerClient {
             return
         }
 
-        GmsDocumentScanning.getClient(options)
+        GmsDocumentScanning.getClient(buildOptions(pageLimit))
             .getStartScanIntent(activity)
             .addOnSuccessListener { intentSender ->
                 onResult(ScannerLaunchResult.Ready(intentSender))

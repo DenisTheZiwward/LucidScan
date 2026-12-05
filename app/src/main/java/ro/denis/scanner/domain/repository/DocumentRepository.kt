@@ -33,7 +33,17 @@ interface DocumentRepository {
 
     suspend fun updatePage(page: Page)
 
+    suspend fun rotatePageClockwise(pageId: Long): Page?
+
+    suspend fun replacePageOriginal(pageId: Long, newOriginalPath: String): Page?
+
     suspend fun deletePage(pageId: Long)
+
+    suspend fun deletePageKeepingFiles(pageId: Long): Page?
+
+    suspend fun restorePage(page: Page): Long
+
+    suspend fun purgePageFiles(page: Page)
 
     suspend fun reorderPages(documentId: Long, orderedPageIds: List<Long>)
 
