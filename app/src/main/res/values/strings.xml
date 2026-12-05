@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Scanner</string>
+    <string name="app_name">Lucid Scan</string>
     <string name="toggle_on">Activat</string>
     <string name="toggle_off">Dezactivat</string>
     <string name="open_component_gallery">Galerie componente</string>
@@ -93,8 +93,23 @@
     <string name="export_saved_message">Salvat în Documents/Scanner/%1$s</string>
     <string name="export_error">Nu am putut genera fișierul PDF. Încearcă din nou.</string>
     <string name="export_permission_denied">Permisiunea de stocare este necesară pentru a salva PDF-ul pe Android 8–9.</string>
-    <string name="export_share_chooser_title">Trimite PDF</string>
+    <string name="export_share_chooser_title">Trimite cu Lucid Scan</string>
     <string name="export_share_unavailable">Nu a fost găsită nicio aplicație pentru a trimite fișierul PDF.</string>
+
+    <string name="settings_open_cd">Setări</string>
+    <string name="settings_title">Setări</string>
+    <string name="settings_section_scanning">Scanare</string>
+    <string name="settings_section_export">Export PDF</string>
+    <string name="settings_section_about">Despre</string>
+    <string name="settings_name_template_label">Șablon nume document</string>
+    <string name="settings_name_template_placeholder">Scan_yyyy-MM-dd_HHmm</string>
+    <string name="settings_name_template_preview">Exemplu: %1$s</string>
+    <string name="settings_name_template_hint">Token-uri acceptate: yyyy, MM, dd, HH, mm, ss</string>
+    <string name="settings_default_filter_label">Filtru implicit la scanare</string>
+    <string name="settings_default_page_size_label">Dimensiune pagină implicită</string>
+    <string name="settings_default_quality_label">Calitate PDF implicită</string>
+    <string name="settings_about_version">Versiune %1$s (%2$d)</string>
+    <string name="settings_about_tagline" formatted="false">Scanner de documente 100% offline, fără reclame și fără filigrane.</string>
 
     <plurals name="page_count">
         <item quantity="one">%d pagină</item>

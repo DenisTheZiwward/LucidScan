@@ -1,0 +1,87 @@
+package ro.denis.scanner.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import ro.denis.scanner.domain.model.AppSettings
+import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.PdfPageSize
+import ro.denis.scanner.domain.model.PdfQuality
+import ro.denis.scanner.domain.repository.SettingsRepository
+import ro.denis.scanner.domain.usecase.DocumentNameFormatter
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "lucid_scan_settings",
+)
+
+/** Jetpack DataStore implementation of [SettingsRepository]. */
+@Singleton
+class DataStoreSettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : SettingsRepository {
+
+    override val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+        AppSettings(
+            nameTemplate = prefs[KEY_NAME_TEMPLATE] ?: DocumentNameFormatter.DEFAULT_TEMPLATE,
+            defaultFilter = parseEnumOrDefault(
+                prefs[KEY_DEFAULT_FILTER],
+                FilterType.ORIGINAL,
+            ),
+            defaultQuality = parseEnumOrDefault(
+                prefs[KEY_DEFAULT_QUALITY],
+                PdfQuality.MEDIUM,
+            ),
+            defaultPageSize = parseEnumOrDefault(
+                prefs[KEY_DEFAULT_PAGE_SIZE],
+                PdfPageSize.A4,
+            ),
+        )
+    }
+
+    override suspend fun updateNameTemplate(template: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_NAME_TEMPLATE] = template
+        }
+    }
+
+    override suspend fun updateDefaultFilter(filter: FilterType) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_FILTER] = filter.name
+        }
+    }
+
+    override suspend fun updateDefaultQuality(quality: PdfQuality) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_QUALITY] = quality.name
+        }
+    }
+
+    override suspend fun updateDefaultPageSize(pageSize: PdfPageSize) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_PAGE_SIZE] = pageSize.name
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnumOrDefault(
+        raw: String?,
+        fallback: T,
+    ): T {
+        if (raw.isNullOrBlank()) return fallback
+        return enumValues<T>().firstOrNull { it.name == raw } ?: fallback
+    }
+
+    private companion object {
+        val KEY_NAME_TEMPLATE = stringPreferencesKey("name_template")
+        val KEY_DEFAULT_FILTER = stringPreferencesKey("default_filter")
+        val KEY_DEFAULT_QUALITY = stringPreferencesKey("default_quality")
+        val KEY_DEFAULT_PAGE_SIZE = stringPreferencesKey("default_page_size")
+    }
+}

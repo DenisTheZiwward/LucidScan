@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import ro.denis.scanner.data.storage.DocumentFileStore
 import ro.denis.scanner.data.storage.ThumbnailGenerator
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.repository.SettingsRepository
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
@@ -24,6 +27,8 @@ class ImportScannedPagesUseCase @Inject constructor(
     private val repository: DocumentRepository,
     private val fileStore: DocumentFileStore,
     private val thumbnailGenerator: ThumbnailGenerator,
+    private val settingsRepository: SettingsRepository,
+    private val applyPageFilterUseCase: ApplyPageFilterUseCase,
 ) {
 
     suspend operator fun invoke(
@@ -34,8 +39,13 @@ class ImportScannedPagesUseCase @Inject constructor(
             return@withContext Result.failure(IllegalArgumentException("No scanned pages provided"))
         }
 
+        val currentSettings = settingsRepository.settings.first()
+        val defaultFilter = currentSettings.defaultFilter
         val docId = repository.createDocument(
-            name = DocumentNameFormatter.defaultScanName(timestampMillis),
+            name = DocumentNameFormatter.formatFromTemplate(
+                template = currentSettings.nameTemplate,
+                timestampMillis = timestampMillis,
+            ),
             createdAt = timestampMillis,
         )
 
@@ -47,10 +57,7 @@ class ImportScannedPagesUseCase @Inject constructor(
                     fileName = "page_${index + 1}_${UUID.randomUUID()}.jpg",
                 )
                 fileStore.copyUriToFile(context.contentResolver, uri, targetFile)
-                if (index == 0) {
-                    firstPageFile = targetFile
-                }
-                repository.addPage(
+                val pageId = repository.addPage(
                     documentId = docId,
                     originalPath = targetFile.absolutePath,
                     position = index,
@@ -58,6 +65,29 @@ class ImportScannedPagesUseCase @Inject constructor(
                     rotation = 0,
                     updatedAt = timestampMillis,
                 )
+                var coverCandidate = targetFile
+                if (defaultFilter != FilterType.ORIGINAL) {
+                    val createdPage = Page(
+                        id = pageId,
+                        documentId = docId,
+                        position = index,
+                        originalPath = targetFile.absolutePath,
+                        processedPath = null,
+                        filter = FilterType.ORIGINAL,
+                        rotation = 0,
+                    )
+                    applyPageFilterUseCase.applyToPage(createdPage, defaultFilter).getOrNull()?.let { filtered ->
+                        filtered.processedPath?.let { path ->
+                            val file = File(path)
+                            if (file.exists()) {
+                                coverCandidate = file
+                            }
+                        }
+                    }
+                }
+                if (index == 0) {
+                    firstPageFile = coverCandidate
+                }
             }
 
             val coverSource = firstPageFile

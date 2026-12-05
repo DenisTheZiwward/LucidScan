@@ -22,17 +22,17 @@ object ScannerColors {
     val ErrorContainer = Color(0xFF93000A)
     val OnErrorContainer = Color(0xFFFFDAD6)
 
-    // Atmospheric backdrop gradient & blobs
-    val NavyDeep = Color(0xFF070B1E)
-    val IndigoMid = Color(0xFF121336)
-    val VioletDeep = Color(0xFF1E113A)
-    val BlobCyan = Color(0xFF00BCD2)
+    // Atmospheric backdrop gradient & blobs (harmonized with Lucid Scan icon palette)
+    val NavyDeep = Color(0xFF0A1033)
+    val IndigoMid = Color(0xFF151442)
+    val VioletDeep = Color(0xFF281252)
+    val BlobCyan = Color(0xFF22D3EE)
     val BlobViolet = Color(0xFF5B21B6)
     val BlobIndigo = Color(0xFF1E3A8A)
 
     // Surfaces & text
     val Surface = Color(0xFF0B1026)
-    val SurfaceContainerLowest = Color(0xFF070B1E)
+    val SurfaceContainerLowest = Color(0xFF0A1033)
     val SurfaceContainerLow = Color(0xFF121735)
     val SurfaceContainer = Color(0xFF181E42)
     val SurfaceContainerHigh = Color(0xFF222954)

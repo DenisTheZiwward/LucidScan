@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
@@ -32,6 +33,7 @@ import ro.denis.scanner.domain.model.PdfExportOptions
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
@@ -93,6 +95,7 @@ class PageEditorViewModel @Inject constructor(
     private val filterProcessor: PageFilterProcessor,
     private val applyPageFilterUseCase: ApplyPageFilterUseCase,
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     val documentId: Long = checkNotNull(
@@ -372,14 +375,20 @@ class PageEditorViewModel @Inject constructor(
         val current = uiState.value
         if (current.pages.isEmpty()) return
         val initialName = current.document?.name.orEmpty()
-        val quality = exportState.value.quality
         exportState.value = exportState.value.copy(
             showSheet = true,
             fileName = initialName,
             fileNameError = PdfFileNameValidator.validate(initialName),
             estimatedSizeBytes = null,
         )
-        refreshEstimatedSize(current.pages, quality)
+        viewModelScope.launch {
+            val savedSettings = settingsRepository.settings.first()
+            exportState.value = exportState.value.copy(
+                pageSize = savedSettings.defaultPageSize,
+                quality = savedSettings.defaultQuality,
+            )
+            refreshEstimatedSize(current.pages, savedSettings.defaultQuality)
+        }
     }
 
     fun onDismissExport() {

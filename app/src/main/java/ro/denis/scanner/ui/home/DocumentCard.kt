@@ -41,8 +41,9 @@ import ro.denis.scanner.ui.components.rememberGlassPressInteraction
 import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.tabularNums
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -99,12 +100,12 @@ fun DocumentCard(
                 contentAlignment = Alignment.Center,
             ) {
                 val context = LocalContext.current
-                val thumbnailFile = document.thumbnailPath?.let(::File)?.takeIf { it.exists() }
-                if (thumbnailFile != null) {
-                    val cacheKey = "${thumbnailFile.absolutePath}:${thumbnailFile.lastModified()}"
+                val thumbnailPath = document.thumbnailPath
+                if (!thumbnailPath.isNullOrBlank()) {
+                    val cacheKey = "$thumbnailPath:${document.updatedAt}"
                     val request = remember(cacheKey) {
                         ImageRequest.Builder(context)
-                            .data(thumbnailFile)
+                            .data(File(thumbnailPath))
                             .memoryCacheKey(cacheKey)
                             .diskCacheKey(cacheKey)
                             .build()
@@ -151,7 +152,10 @@ fun DocumentCard(
     }
 }
 
-private fun formatShortDateRo(timestampMillis: Long): String {
-    val formatter = SimpleDateFormat("d MMM", Locale.forLanguageTag("ro-RO"))
-    return formatter.format(Date(timestampMillis))
-}
+private val SHORT_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("ro-RO"))
+
+private fun formatShortDateRo(timestampMillis: Long): String =
+    Instant.ofEpochMilli(timestampMillis)
+        .atZone(ZoneId.systemDefault())
+        .format(SHORT_DATE_FORMATTER)

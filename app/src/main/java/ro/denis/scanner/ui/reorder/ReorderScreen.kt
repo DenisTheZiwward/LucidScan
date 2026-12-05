@@ -368,9 +368,9 @@ private fun ReorderableCollectionItemScope.ReorderPageTile(
     )
 
     val cardShape = RoundedCornerShape(20.dp)
-    val file = File(page.displayPath)
-    val cacheKey = "${file.absolutePath}:${file.lastModified()}:${page.filter.name}"
-    val request = remember(cacheKey) {
+    val request = remember(page.id, page.displayPath, page.filter) {
+        val file = File(page.displayPath)
+        val cacheKey = "${file.absolutePath}:${file.lastModified()}:${page.filter.name}"
         ImageRequest.Builder(context)
             .data(file)
             .memoryCacheKey(cacheKey)

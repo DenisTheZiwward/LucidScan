@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -465,6 +466,7 @@ fun PageEditorScreen(
                             ) {
                                 HorizontalPager(
                                     state = pagerState,
+                                    beyondViewportPageCount = 1,
                                     contentPadding = PaddingValues(horizontal = 24.dp),
                                     pageSpacing = 16.dp,
                                     key = { index -> uiState.pages.getOrNull(index)?.id ?: index },
@@ -638,37 +640,44 @@ fun PageEditorScreen(
                 onDismissRequest = onDismissRename,
                 title = stringResource(R.string.home_rename_title),
             ) {
-                GlassTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it },
-                    label = stringResource(R.string.home_rename_label),
-                    placeholder = stringResource(R.string.home_rename_placeholder),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (draftName.trim().isNotEmpty()) {
-                                onConfirmRename(draftName)
-                            }
-                        },
-                    ),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    GlassButton(
-                        text = stringResource(R.string.action_cancel),
-                        onClick = onDismissRename,
-                        variant = GlassButtonVariant.Secondary,
-                        modifier = Modifier.weight(1f),
+                    GlassTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        label = stringResource(R.string.home_rename_label),
+                        placeholder = stringResource(R.string.home_rename_placeholder),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (draftName.trim().isNotEmpty()) {
+                                    onConfirmRename(draftName)
+                                }
+                            },
+                        ),
                     )
-                    GlassButton(
-                        text = stringResource(R.string.action_save),
-                        onClick = { onConfirmRename(draftName) },
-                        variant = GlassButtonVariant.Primary,
-                        enabled = draftName.trim().isNotEmpty(),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = onDismissRename,
+                            variant = GlassButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassButton(
+                            text = stringResource(R.string.action_save),
+                            onClick = { onConfirmRename(draftName) },
+                            variant = GlassButtonVariant.Primary,
+                            enabled = draftName.trim().isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
@@ -779,9 +788,9 @@ private fun PageCanvasCard(
         val cardWidth by animateDpAsState(targetValue = targetW, label = "card_w")
         val cardHeight by animateDpAsState(targetValue = targetH, label = "card_h")
 
-        val file = File(page.displayPath)
-        val cacheKey = "${file.absolutePath}:${file.lastModified()}:${page.filter.name}"
-        val request = remember(cacheKey) {
+        val request = remember(page.id, page.displayPath, page.filter) {
+            val file = File(page.displayPath)
+            val cacheKey = "${file.absolutePath}:${file.lastModified()}:${page.filter.name}"
             ImageRequest.Builder(context)
                 .data(file)
                 .memoryCacheKey(cacheKey)

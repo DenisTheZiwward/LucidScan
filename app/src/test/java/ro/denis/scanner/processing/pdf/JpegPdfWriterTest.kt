@@ -38,6 +38,8 @@ class JpegPdfWriterTest {
             assertTrue(pdfText.contains("/Count 5"))
             assertEquals(5, Regex("/Filter /DCTDecode").findAll(pdfText).count())
             assertTrue(pdfText.contains("/MediaBox [0 0 595.00 842.00]"))
+            assertTrue(pdfText.contains("/Creator (Lucid Scan) /Producer (Lucid Scan)"))
+            assertTrue(pdfText.contains("/Info 18 0 R"))
 
             // Verify every xref offset points accurately to `<objId> 0 obj`
             val startxrefMatch = Regex("startxref\\n(\\d+)\\n%%EOF").find(pdfText)
@@ -46,10 +48,10 @@ class JpegPdfWriterTest {
             assertEquals("xref\n", pdfText.substring(xrefOffset, xrefOffset + 5))
 
             val xrefBlock = pdfText.substring(xrefOffset)
-            val entryLines = xrefBlock.lineSequence().drop(2).take(18).toList()
-            assertEquals(18, entryLines.size) // obj 0 + catalog(1) + pages(2) + 5*3 page objects
+            val entryLines = xrefBlock.lineSequence().drop(2).take(19).toList()
+            assertEquals(19, entryLines.size) // obj 0 + catalog(1) + pages(2) + 5*3 page objects + info(18)
             assertEquals("0000000000 65535 f ", entryLines[0])
-            for (objId in 1..17) {
+            for (objId in 1..18) {
                 val line = entryLines[objId]
                 assertEquals(19, line.length) // + \n = strictly 20 bytes
                 assertTrue(line.endsWith(" 00000 n "))

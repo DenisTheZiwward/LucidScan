@@ -1,15 +1,58 @@
 package ro.denis.scanner.domain.usecase
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
-/** Formats default names for newly scanned documents. */
+/** Formats default names and user-configured templates for newly scanned documents. */
 object DocumentNameFormatter {
-    private const val SCAN_NAME_PATTERN = "'Scan_'yyyy-MM-dd_HHmm"
+    const val DEFAULT_TEMPLATE = "Scan_yyyy-MM-dd_HHmm"
 
-    fun defaultScanName(timestampMillis: Long = System.currentTimeMillis()): String {
-        val formatter = SimpleDateFormat(SCAN_NAME_PATTERN, Locale.US)
-        return formatter.format(Date(timestampMillis))
+    val PRESET_TEMPLATES = listOf(
+        "Scan_yyyy-MM-dd_HHmm",
+        "Lucid_yyyy-MM-dd_HHmm",
+        "Doc_yyyy-MM-dd",
+    )
+
+    private val ILLEGAL_CHARS = setOf('\\', '/', ':', '*', '?', '"', '<', '>', '|')
+
+    fun formatFromTemplate(
+        template: String,
+        timestampMillis: Long = System.currentTimeMillis(),
+    ): String {
+        val rawTemplate = template.trim().ifEmpty { DEFAULT_TEMPLATE }
+        val cal = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+        val year = String.format(Locale.US, "%04d", cal.get(Calendar.YEAR))
+        val month = String.format(Locale.US, "%02d", cal.get(Calendar.MONTH) + 1)
+        val day = String.format(Locale.US, "%02d", cal.get(Calendar.DAY_OF_MONTH))
+        val hour = String.format(Locale.US, "%02d", cal.get(Calendar.HOUR_OF_DAY))
+        val minute = String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE))
+        val second = String.format(Locale.US, "%02d", cal.get(Calendar.SECOND))
+
+        val formatted = rawTemplate
+            .replace("yyyy", year)
+            .replace("MM", month)
+            .replace("dd", day)
+            .replace("HH", hour)
+            .replace("mm", minute)
+            .replace("ss", second)
+
+        val sanitized = buildString(formatted.length) {
+            formatted.forEach { ch ->
+                if (ch !in ILLEGAL_CHARS && ch.code >= 0x20) {
+                    append(ch)
+                } else {
+                    append('_')
+                }
+            }
+        }.trim()
+
+        return if (sanitized.isEmpty() || sanitized == "." || sanitized == "..") {
+            formatFromTemplate(DEFAULT_TEMPLATE, timestampMillis)
+        } else {
+            sanitized
+        }
     }
+
+    fun defaultScanName(timestampMillis: Long = System.currentTimeMillis()): String =
+        formatFromTemplate(DEFAULT_TEMPLATE, timestampMillis)
 }

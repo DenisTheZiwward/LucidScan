@@ -8,7 +8,10 @@ import java.util.Locale
  * Pure-Kotlin streaming PDF 1.4 writer that embeds pre-compressed JPEG images directly using
  * `/DCTDecode` XObjects with exact cross-reference offsets and `Locale.US` numeric formatting.
  */
-class JpegPdfWriter(targetStream: OutputStream) {
+class JpegPdfWriter(
+    targetStream: OutputStream,
+    private val appProducer: String = DEFAULT_PRODUCER,
+) {
 
     private val countingOut = CountingOutputStream(targetStream)
     private val offsets = mutableMapOf<Int, Long>()
@@ -108,6 +111,16 @@ class JpegPdfWriter(targetStream: OutputStream) {
         val kids = pageObjIds.joinToString(separator = " ") { "$it 0 R" }
         writeAscii("2 0 obj\n<< /Type /Pages /Kids [$kids] /Count ${pageObjIds.size} >>\nendobj\n")
 
+        // Document Info Dictionary (Creator / Producer)
+        val infoObjId = nextObjId++
+        val escapedProducer = escapePdfLiteralString(appProducer)
+        offsets[infoObjId] = countingOut.bytesWritten
+        writeAscii(
+            "$infoObjId 0 obj\n" +
+                "<< /Creator ($escapedProducer) /Producer ($escapedProducer) >>\n" +
+                "endobj\n",
+        )
+
         // Cross-reference table
         val xrefOffset = countingOut.bytesWritten
         writeAscii("xref\n0 $nextObjId\n")
@@ -119,12 +132,18 @@ class JpegPdfWriter(targetStream: OutputStream) {
         }
 
         writeAscii(
-            "trailer\n<< /Size $nextObjId /Root 1 0 R >>\n" +
+            "trailer\n<< /Size $nextObjId /Root 1 0 R /Info $infoObjId 0 R >>\n" +
                 "startxref\n$xrefOffset\n%%EOF\n",
         )
         countingOut.flush()
         return countingOut.bytesWritten
     }
+
+    private fun escapePdfLiteralString(value: String): String =
+        value
+            .replace("\\", "\\\\")
+            .replace("(", "\\(")
+            .replace(")", "\\)")
 
     private fun writeAscii(text: String) {
         countingOut.write(text.toByteArray(StandardCharsets.US_ASCII))
@@ -185,5 +204,9 @@ class JpegPdfWriter(targetStream: OutputStream) {
         override fun flush() {
             delegate.flush()
         }
+    }
+
+    companion object {
+        const val DEFAULT_PRODUCER = "Lucid Scan"
     }
 }

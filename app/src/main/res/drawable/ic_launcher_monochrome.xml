@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <!-- Viewfinder corner brackets (Figma 1:88 translated into 1024x1024 safe zone) -->
+    <path
+        android:pathData="M324.8,350.0 V306.8 C324.8,290.8 332.8,282.8 348.8,282.8 H392.0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M632.0,282.8 H675.2 C691.2,282.8 699.2,290.8 699.2,306.8 V350.0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M699.2,674.0 V717.2 C699.2,733.2 691.2,741.2 675.2,741.2 H632.0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M392.0,741.2 H348.8 C332.8,741.2 324.8,733.2 324.8,717.2 V674.0"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="14"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Document sheet outline (Figma 1:79) -->
+    <path
+        android:pathData="M395.6,320 H628.4 A33.6,33.6 0 0 1 662,353.6 V670.4 A33.6,33.6 0 0 1 628.4,704 H395.6 A33.6,33.6 0 0 1 362,670.4 V353.6 A33.6,33.6 0 0 1 395.6,320 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="12" />
+
+    <!-- Document text lines (Figma 1:80..1:85) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M411.8,378.8 H612.2 A7.8,7.8 0 0 1 620,386.6 V386.6 A7.8,7.8 0 0 1 612.2,394.4 H411.8 A7.8,7.8 0 0 1 404,386.6 V386.6 A7.8,7.8 0 0 1 411.8,378.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M411.8,420.8 H576.2 A7.8,7.8 0 0 1 584,428.6 V428.6 A7.8,7.8 0 0 1 576.2,436.4 H411.8 A7.8,7.8 0 0 1 404,428.6 V428.6 A7.8,7.8 0 0 1 411.8,420.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M411.8,462.8 H600.2 A7.8,7.8 0 0 1 608,470.6 V470.6 A7.8,7.8 0 0 1 600.2,478.4 H411.8 A7.8,7.8 0 0 1 404,470.6 V470.6 A7.8,7.8 0 0 1 411.8,462.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M411.8,504.8 H528.2 A7.8,7.8 0 0 1 536,512.6 V512.6 A7.8,7.8 0 0 1 528.2,520.4 H411.8 A7.8,7.8 0 0 1 404,512.6 V512.6 A7.8,7.8 0 0 1 411.8,504.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M411.8,588.8 H588.2 A7.8,7.8 0 0 1 596,596.6 V596.6 A7.8,7.8 0 0 1 588.2,604.4 H411.8 A7.8,7.8 0 0 1 404,596.6 V596.6 A7.8,7.8 0 0 1 411.8,588.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M411.8,630.8 H552.2 A7.8,7.8 0 0 1 560,638.6 V638.6 A7.8,7.8 0 0 1 552.2,646.4 H411.8 A7.8,7.8 0 0 1 404,638.6 V638.6 A7.8,7.8 0 0 1 411.8,630.8 Z" />
+
+    <!-- Scan line (Figma 1:87) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M337.5,541.5 H686.5 A5.5,5.5 0 0 1 692,547.0 V547.0 A5.5,5.5 0 0 1 686.5,552.5 H337.5 A5.5,5.5 0 0 1 332,547.0 V547.0 A5.5,5.5 0 0 1 337.5,541.5 Z" />
+</vector>

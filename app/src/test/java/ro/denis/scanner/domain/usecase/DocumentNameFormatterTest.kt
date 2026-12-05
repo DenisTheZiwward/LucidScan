@@ -24,4 +24,30 @@ class DocumentNameFormatterTest {
             TimeZone.setDefault(defaultZone)
         }
     }
+
+    @Test
+    fun `formatFromTemplate replaces tokens, sanitizes illegal chars, and handles blank`() {
+        val defaultZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                set(2026, Calendar.MARCH, 14, 15, 9, 26)
+                set(Calendar.MILLISECOND, 0)
+            }
+            assertEquals(
+                "Lucid_2026-03-14_1509",
+                DocumentNameFormatter.formatFromTemplate("Lucid_yyyy-MM-dd_HHmm", cal.timeInMillis),
+            )
+            assertEquals(
+                "Facturi_2026_03",
+                DocumentNameFormatter.formatFromTemplate("Facturi/yyyy:MM", cal.timeInMillis),
+            )
+            assertEquals(
+                "Scan_2026-03-14_1509",
+                DocumentNameFormatter.formatFromTemplate("   ", cal.timeInMillis),
+            )
+        } finally {
+            TimeZone.setDefault(defaultZone)
+        }
+    }
 }

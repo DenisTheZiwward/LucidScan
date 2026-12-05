@@ -1,0 +1,11 @@
+package ro.denis.scanner.domain.model
+
+import ro.denis.scanner.domain.usecase.DocumentNameFormatter
+
+/** User-configurable defaults persisted offline via Jetpack DataStore. */
+data class AppSettings(
+    val nameTemplate: String = DocumentNameFormatter.DEFAULT_TEMPLATE,
+    val defaultFilter: FilterType = FilterType.ORIGINAL,
+    val defaultQuality: PdfQuality = PdfQuality.MEDIUM,
+    val defaultPageSize: PdfPageSize = PdfPageSize.A4,
+)

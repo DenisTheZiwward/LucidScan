@@ -28,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import ro.denis.scanner.data.storage.DocumentFileStore
+import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
@@ -37,6 +38,7 @@ import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.repository.PdfExportDestination
+import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
@@ -60,6 +62,7 @@ class PageEditorViewModelTest {
     private lateinit var fileStore: DocumentFileStore
     private lateinit var fakePdfDestination: FakePdfExportDestination
     private lateinit var fakePdfGenerator: FakePdfGenerator
+    private lateinit var fakeSettingsRepository: FakeSettingsRepository
     private lateinit var viewModel: PageEditorViewModel
     private lateinit var page1Original: File
     private lateinit var page2Original: File
@@ -90,6 +93,7 @@ class PageEditorViewModelTest {
         val fakeFilterProcessor = FakePageFilterProcessor()
         fakePdfGenerator = FakePdfGenerator()
         fakePdfDestination = FakePdfExportDestination()
+        fakeSettingsRepository = FakeSettingsRepository()
         viewModel = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
@@ -107,6 +111,7 @@ class PageEditorViewModelTest {
                 pdfGenerator = fakePdfGenerator,
                 exportDestination = fakePdfDestination,
             ),
+            settingsRepository = fakeSettingsRepository,
         )
     }
 
@@ -298,6 +303,45 @@ class PageEditorViewModelTest {
 
         eventJob.cancel()
         collectJob.cancel()
+    }
+
+    @Test
+    fun `open export uses page size and quality defaults from SettingsRepository`() = runTest {
+        fakeSettingsRepository.updateDefaultPageSize(PdfPageSize.AUTO)
+        fakeSettingsRepository.updateDefaultQuality(PdfQuality.SMALL)
+
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onOpenExport()
+        advanceUntilIdle()
+
+        assertEquals(PdfPageSize.AUTO, viewModel.uiState.value.exportPageSize)
+        assertEquals(PdfQuality.SMALL, viewModel.uiState.value.exportQuality)
+        assertEquals(800_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
+
+        collectJob.cancel()
+    }
+
+    private class FakeSettingsRepository : SettingsRepository {
+        private val state = MutableStateFlow(AppSettings())
+        override val settings: Flow<AppSettings> = state
+
+        override suspend fun updateNameTemplate(template: String) {
+            state.value = state.value.copy(nameTemplate = template)
+        }
+
+        override suspend fun updateDefaultFilter(filter: FilterType) {
+            state.value = state.value.copy(defaultFilter = filter)
+        }
+
+        override suspend fun updateDefaultQuality(quality: PdfQuality) {
+            state.value = state.value.copy(defaultQuality = quality)
+        }
+
+        override suspend fun updateDefaultPageSize(pageSize: PdfPageSize) {
+            state.value = state.value.copy(defaultPageSize = pageSize)
+        }
     }
 
     private class FakePdfGenerator : PdfGenerator {

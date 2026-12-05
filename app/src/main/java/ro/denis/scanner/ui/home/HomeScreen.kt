@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +82,7 @@ import ro.denis.scanner.ui.theme.ScannerTheme
 fun HomeRoute(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
+    onOpenSettings: () -> Unit = {},
     onOpenComponentGallery: (() -> Unit)? = null,
     onOpenDocument: (Long) -> Unit = {},
 ) {
@@ -154,6 +157,7 @@ fun HomeRoute(
                 }
             }
         },
+        onOpenSettings = onOpenSettings,
         onOpenComponentGallery = onOpenComponentGallery,
         modifier = modifier,
     )
@@ -176,6 +180,7 @@ fun HomeScreen(
     onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onOpenSettings: () -> Unit = {},
     onOpenComponentGallery: (() -> Unit)? = null,
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -213,11 +218,21 @@ fun HomeScreen(
                             style = MaterialTheme.typography.displayMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        if (onOpenComponentGallery != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (onOpenComponentGallery != null) {
+                                GlassIconButton(
+                                    icon = Icons.Rounded.Palette,
+                                    contentDescription = stringResource(R.string.open_component_gallery),
+                                    onClick = onOpenComponentGallery,
+                                )
+                            }
                             GlassIconButton(
-                                icon = Icons.Rounded.Palette,
-                                contentDescription = stringResource(R.string.open_component_gallery),
-                                onClick = onOpenComponentGallery,
+                                icon = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.settings_open_cd),
+                                onClick = onOpenSettings,
                             )
                         }
                     }
@@ -248,7 +263,24 @@ fun HomeScreen(
                     )
                 }
 
-                if (!uiState.isLoading && uiState.documents.isEmpty()) {
+                if (uiState.isLoading) {
+                    item(
+                        key = "home_loading",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 64.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                color = ScannerColors.ElectricCyan,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
+                    }
+                } else if (uiState.documents.isEmpty()) {
                     item(
                         key = "home_empty",
                         span = { GridItemSpan(maxLineSpan) },
@@ -338,37 +370,44 @@ fun HomeScreen(
                 onDismissRequest = onDismissRename,
                 title = stringResource(R.string.home_rename_title),
             ) {
-                GlassTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it },
-                    label = stringResource(R.string.home_rename_label),
-                    placeholder = stringResource(R.string.home_rename_placeholder),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (draftName.trim().isNotEmpty()) {
-                                onConfirmRename(draftName)
-                            }
-                        },
-                    ),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    GlassButton(
-                        text = stringResource(R.string.action_cancel),
-                        onClick = onDismissRename,
-                        variant = GlassButtonVariant.Secondary,
-                        modifier = Modifier.weight(1f),
+                    GlassTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        label = stringResource(R.string.home_rename_label),
+                        placeholder = stringResource(R.string.home_rename_placeholder),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (draftName.trim().isNotEmpty()) {
+                                    onConfirmRename(draftName)
+                                }
+                            },
+                        ),
                     )
-                    GlassButton(
-                        text = stringResource(R.string.action_save),
-                        onClick = { onConfirmRename(draftName) },
-                        variant = GlassButtonVariant.Primary,
-                        enabled = draftName.trim().isNotEmpty(),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = onDismissRename,
+                            variant = GlassButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassButton(
+                            text = stringResource(R.string.action_save),
+                            onClick = { onConfirmRename(draftName) },
+                            variant = GlassButtonVariant.Primary,
+                            enabled = draftName.trim().isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
