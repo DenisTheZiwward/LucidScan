@@ -39,6 +39,9 @@ class DocumentFileStore internal constructor(
     fun processedDir(docId: Long): File =
         File(documentDir(docId), PROCESSED_DIR).apply { mkdirs() }
 
+    fun croppedDir(docId: Long): File =
+        File(documentDir(docId), CROPPED_DIR).apply { mkdirs() }
+
     fun thumbnailFile(docId: Long): File =
         File(documentDir(docId).apply { mkdirs() }, THUMBNAIL_FILE)
 
@@ -57,6 +60,11 @@ class DocumentFileStore internal constructor(
         val fileName = "page_${pageId}_${filter.name.lowercase()}_r${normalizedRotation}.jpg"
         return File(processedDir(docId), fileName)
     }
+
+    fun createCroppedPageFile(
+        docId: Long,
+        pageId: Long,
+    ): File = File(croppedDir(docId), "page_${pageId}_crop_${System.currentTimeMillis()}.jpg")
 
     suspend fun deleteDocumentDirectory(docId: Long): Boolean = withContext(ioDispatcher) {
         val dir = documentDir(docId)
@@ -87,6 +95,7 @@ class DocumentFileStore internal constructor(
     private companion object {
         const val DOCUMENTS_DIR = "documents"
         const val ORIGINAL_DIR = "original"
+        const val CROPPED_DIR = "cropped"
         const val PROCESSED_DIR = "processed"
         const val THUMBNAIL_FILE = "thumbnail.jpg"
     }

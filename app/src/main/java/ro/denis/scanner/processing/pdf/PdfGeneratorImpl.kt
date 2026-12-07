@@ -335,8 +335,10 @@ class PdfGeneratorImpl internal constructor(
     }
 
     private fun resolveSourceFile(page: Page): File? {
-        val processed = page.processedPath?.let(::File)
-        if (processed != null && processed.exists()) return processed
+        val processed = page.processedPath?.let(::File)?.takeIf { it.exists() }
+        if (processed != null) return processed
+        val cropped = page.croppedPath?.let(::File)?.takeIf { it.exists() }
+        if (cropped != null) return cropped
         val original = File(page.originalPath)
         return if (original.exists()) original else null
     }

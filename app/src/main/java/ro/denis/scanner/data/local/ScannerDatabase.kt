@@ -15,7 +15,7 @@ import ro.denis.scanner.data.local.entity.PageEntity
         DocumentEntity::class,
         PageEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class ScannerDatabase : RoomDatabase() {
@@ -27,6 +27,12 @@ abstract class ScannerDatabase : RoomDatabase() {
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE pages ADD COLUMN ocrText TEXT")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pages ADD COLUMN croppedPath TEXT")
             }
         }
     }

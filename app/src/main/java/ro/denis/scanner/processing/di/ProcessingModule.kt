@@ -4,6 +4,8 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import ro.denis.scanner.processing.crop.OpenCvPageCropProcessor
+import ro.denis.scanner.processing.crop.PageCropProcessor
 import ro.denis.scanner.processing.filters.DocumentFilterEngine
 import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.processing.ocr.MlKitPageOcrEngine
@@ -33,4 +35,10 @@ abstract class ProcessingModule {
     abstract fun bindPageOcrEngine(
         impl: MlKitPageOcrEngine,
     ): PageOcrEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindPageCropProcessor(
+        impl: OpenCvPageCropProcessor,
+    ): PageCropProcessor
 }

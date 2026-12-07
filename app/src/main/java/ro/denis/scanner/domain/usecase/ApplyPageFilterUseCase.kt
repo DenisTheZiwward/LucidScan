@@ -54,7 +54,7 @@ class ApplyPageFilterUseCase internal constructor(
             rotation = 0,
         )
         val ok = filterProcessor.processFullResolution(
-            sourceFile = File(page.originalPath),
+            sourceFile = File(page.editableSourcePath),
             targetFile = targetFile,
             filter = filter,
         )

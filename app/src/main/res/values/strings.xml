@@ -69,8 +69,17 @@
     <string name="filters_applying_progress">Se aplică filtrul (%1$d / %2$d)…</string>
     <string name="filters_error">Nu am putut aplica filtrul. Încearcă din nou.</string>
     <string name="editor_processing_pages">Se actualizează documentul…</string>
-    <string name="editor_recrop_error">Nu am putut înlocui pagina scanată. Încearcă din nou.</string>
     <string name="editor_add_pages_error">Nu am putut adăuga paginile noi. Încearcă din nou.</string>
+
+    <string name="crop_title">Decupează</string>
+    <string name="crop_apply">Aplică</string>
+    <string name="crop_hint">Poți tăia și corecta perspectiva; marginile capturii nu pot fi extinse.</string>
+    <string name="crop_action_auto">Detectează automat</string>
+    <string name="crop_action_rotate">Rotește</string>
+    <string name="crop_action_reset">Resetează</string>
+    <string name="crop_auto_detect_none">Nu am putut detecta automat marginile paginii.</string>
+    <string name="crop_reset_done">Fotografia inițială a fost restaurată.</string>
+    <string name="crop_apply_error">Nu am putut decupa pagina. Încearcă din nou.</string>
     <string name="editor_page_limit_reached">Documentul a atins limita maximă de 50 de pagini.</string>
     <string name="editor_page_deleted">Pagină ștearsă</string>
     <string name="editor_undo">Anulează</string>

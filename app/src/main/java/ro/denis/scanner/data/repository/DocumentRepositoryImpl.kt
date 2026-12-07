@@ -132,6 +132,7 @@ class DocumentRepositoryImpl @Inject constructor(
         val updated = existing.copy(
             originalPath = newOriginalPath,
             processedPath = null,
+            croppedPath = null,
             filter = FilterType.ORIGINAL.name,
             rotation = 0,
             ocrText = null,
@@ -146,6 +147,7 @@ class DocumentRepositoryImpl @Inject constructor(
         if (existing.originalPath != newOriginalPath) {
             fileStore.deleteFileIfExists(existing.originalPath)
         }
+        fileStore.deleteFileIfExists(existing.croppedPath)
         fileStore.deleteFileIfExists(existing.processedPath)
         return updated.toDomain()
     }
@@ -185,6 +187,7 @@ class DocumentRepositoryImpl @Inject constructor(
 
     override suspend fun purgePageFiles(page: Page) {
         fileStore.deleteFileIfExists(page.processedPath)
+        fileStore.deleteFileIfExists(page.croppedPath)
         fileStore.deleteFileIfExists(page.originalPath)
     }
 
@@ -234,7 +237,8 @@ class DocumentRepositoryImpl @Inject constructor(
                 null
             }
             regenerateThumb -> {
-                val sourceFile = File(firstPage.processedPath ?: firstPage.originalPath)
+                val sourcePath = firstPage.processedPath ?: firstPage.croppedPath ?: firstPage.originalPath
+                val sourceFile = File(sourcePath)
                 val targetFile = fileStore.thumbnailFile(documentId)
                 if (
                     thumbnailGenerator.generateThumbnail(
@@ -245,11 +249,11 @@ class DocumentRepositoryImpl @Inject constructor(
                 ) {
                     targetFile.absolutePath
                 } else {
-                    firstPage.processedPath ?: firstPage.originalPath
+                    sourcePath
                 }
             }
             existingThumb != null && File(existingThumb).exists() -> existingThumb
-            else -> firstPage.processedPath ?: firstPage.originalPath
+            else -> firstPage.processedPath ?: firstPage.croppedPath ?: firstPage.originalPath
         }
 
         documentDao.updateMetadata(

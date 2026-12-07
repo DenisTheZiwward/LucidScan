@@ -105,15 +105,11 @@ import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.tabularNums
 import java.io.File
 
-private enum class EditorScanMode {
-    RECROP_CURRENT,
-    ADD_PAGES,
-}
-
 /** Route composable connecting [PageEditorViewModel] and ML Kit scanner to [PageEditorScreen]. */
 @Composable
 fun PageEditorRoute(
     onBack: () -> Unit,
+    onCrop: (documentId: Long, pageId: Long) -> Unit,
     onReorder: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PageEditorViewModel = hiltViewModel(),
@@ -129,34 +125,13 @@ fun PageEditorRoute(
         pageCount = { uiState.pages.size },
     )
 
-    var pendingScanMode by remember { mutableStateOf<EditorScanMode?>(null) }
-    var pendingRecropPageId by remember { mutableStateOf<Long?>(null) }
-
     val scannerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
-        val mode = pendingScanMode
-        val recropId = pendingRecropPageId
-        pendingScanMode = null
-        pendingRecropPageId = null
-
         if (result.resultCode == Activity.RESULT_OK) {
             val uris = DocumentScannerClient.extractPageUris(result.data)
-            when (mode) {
-                EditorScanMode.RECROP_CURRENT -> {
-                    val firstUri = uris.firstOrNull()
-                    if (firstUri != null && recropId != null) {
-                        viewModel.onRecropPageCaptured(recropId, firstUri)
-                    }
-                }
-
-                EditorScanMode.ADD_PAGES -> {
-                    if (uris.isNotEmpty()) {
-                        viewModel.onAdditionalPagesCaptured(uris)
-                    }
-                }
-
-                null -> Unit
+            if (uris.isNotEmpty()) {
+                viewModel.onAdditionalPagesCaptured(uris)
             }
         }
     }
@@ -185,15 +160,13 @@ fun PageEditorRoute(
         viewModel.onSavePdf()
     }
 
-    fun launchScanner(mode: EditorScanMode, pageLimit: Int, recropPageId: Long? = null) {
+    fun launchAddPagesScanner(pageLimit: Int) {
         if (uiState.isBusy) return
         val activity = context.findActivity()
         if (activity == null) {
             viewModel.onScanLaunchError(R.string.scan_module_unavailable)
             return
         }
-        pendingScanMode = mode
-        pendingRecropPageId = recropPageId
         DocumentScannerClient.requestScanIntent(activity, pageLimit = pageLimit) { launchResult ->
             when (launchResult) {
                 is ScannerLaunchResult.Ready -> {
@@ -202,21 +175,15 @@ fun PageEditorRoute(
                             IntentSenderRequest.Builder(launchResult.intentSender).build(),
                         )
                     } catch (_: Exception) {
-                        pendingScanMode = null
-                        pendingRecropPageId = null
                         viewModel.onScanLaunchError(R.string.scan_module_unavailable)
                     }
                 }
 
                 ScannerLaunchResult.PlayServicesUnavailable -> {
-                    pendingScanMode = null
-                    pendingRecropPageId = null
                     viewModel.onScanLaunchError(R.string.scan_play_services_unavailable)
                 }
 
                 ScannerLaunchResult.ScannerModuleUnavailable -> {
-                    pendingScanMode = null
-                    pendingRecropPageId = null
                     viewModel.onScanLaunchError(R.string.scan_module_unavailable)
                 }
             }
@@ -350,11 +317,7 @@ fun PageEditorRoute(
         onCropClick = {
             val page = uiState.pages.getOrNull(pagerState.currentPage)
             if (page != null) {
-                launchScanner(
-                    mode = EditorScanMode.RECROP_CURRENT,
-                    pageLimit = 1,
-                    recropPageId = page.id,
-                )
+                onCrop(viewModel.documentId, page.id)
             }
         },
         onDeleteClick = {
@@ -371,10 +334,7 @@ fun PageEditorRoute(
             if (remainingSlots <= 0) {
                 viewModel.onScanLaunchError(R.string.editor_page_limit_reached)
             } else {
-                launchScanner(
-                    mode = EditorScanMode.ADD_PAGES,
-                    pageLimit = remainingSlots,
-                )
+                launchAddPagesScanner(pageLimit = remainingSlots)
             }
         },
         modifier = modifier,

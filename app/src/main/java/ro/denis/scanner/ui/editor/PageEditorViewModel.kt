@@ -37,7 +37,6 @@ import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
-import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
 import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.processing.ocr.PageOcrEngine
 import ro.denis.scanner.processing.pdf.FileNameValidationError
@@ -94,7 +93,6 @@ class PageEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: DocumentRepository,
     private val appendScannedPagesUseCase: AppendScannedPagesUseCase,
-    private val replacePageFromScanUseCase: ReplacePageFromScanUseCase,
     private val filterProcessor: PageFilterProcessor,
     private val applyPageFilterUseCase: ApplyPageFilterUseCase,
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
@@ -267,7 +265,7 @@ class PageEditorViewModel @Inject constructor(
     }
 
     private fun ensurePreviewsForPage(page: Page) {
-        val sourceFile = File(page.originalPath)
+        val sourceFile = File(page.editableSourcePath)
         val key = "${page.id}:${sourceFile.absolutePath}:${sourceFile.lastModified()}"
         if (key == cachedPreviewKey && filterState.value.previews.isNotEmpty()) return
 
@@ -337,20 +335,6 @@ class PageEditorViewModel @Inject constructor(
             flushPendingDeletedPage()
             repository.deleteDocument(documentId)
             _events.tryEmit(PageEditorEvent.NavigateBack)
-        }
-    }
-
-    fun onRecropPageCaptured(pageId: Long, pageUri: Uri) {
-        if (isBusy.value) return
-        viewModelScope.launch {
-            isBusy.value = true
-            val result = replacePageFromScanUseCase(documentId, pageId, pageUri)
-            isBusy.value = false
-            if (result.isSuccess) {
-                cachedPreviewKey = null
-            } else {
-                _events.tryEmit(PageEditorEvent.ShowMessage(R.string.editor_recrop_error))
-            }
         }
     }
 

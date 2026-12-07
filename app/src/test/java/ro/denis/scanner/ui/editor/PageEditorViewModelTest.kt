@@ -42,7 +42,6 @@ import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
-import ro.denis.scanner.domain.usecase.ReplacePageFromScanUseCase
 import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.processing.ocr.OcrBoundingBox
 import ro.denis.scanner.processing.ocr.OcrTextLine
@@ -104,7 +103,6 @@ class PageEditorViewModelTest {
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
             appendScannedPagesUseCase = AppendScannedPagesUseCase(dummyContext, repository, fileStore),
-            replacePageFromScanUseCase = ReplacePageFromScanUseCase(dummyContext, repository, fileStore),
             filterProcessor = fakeFilterProcessor,
             applyPageFilterUseCase = ApplyPageFilterUseCase(
                 repository,

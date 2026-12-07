@@ -17,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import ro.denis.scanner.BuildConfig
+import ro.denis.scanner.ui.crop.CropRoute
 import ro.denis.scanner.ui.editor.PageEditorRoute
 import ro.denis.scanner.ui.home.HomeRoute
 import ro.denis.scanner.ui.reorder.ReorderRoute
@@ -85,9 +86,27 @@ fun ScannerNavHost(
         ) {
             PageEditorRoute(
                 onBack = { navController.navigateUp() },
+                onCrop = { documentId, pageId ->
+                    navController.navigate(ScannerRoute.crop(documentId, pageId))
+                },
                 onReorder = { documentId ->
                     navController.navigate(ScannerRoute.reorder(documentId))
                 },
+            )
+        }
+        composable(
+            route = ScannerRoute.CROP,
+            arguments = listOf(
+                navArgument(ScannerRoute.CROP_ARG_DOC_ID) {
+                    type = NavType.LongType
+                },
+                navArgument(ScannerRoute.CROP_ARG_PAGE_ID) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            CropRoute(
+                onBack = { navController.navigateUp() },
             )
         }
         composable(

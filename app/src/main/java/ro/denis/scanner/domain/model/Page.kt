@@ -13,8 +13,13 @@ data class Page(
     val filter: FilterType,
     val rotation: Int,
     val ocrText: String? = null,
+    val croppedPath: String? = null,
 ) {
-    /** Path used for display/export: processed copy when present, otherwise original. */
+    /** Editable base image preserving original capture in [originalPath]: cropped copy if present. */
+    val editableSourcePath: String
+        get() = croppedPath ?: originalPath
+
+    /** Path used for display/export: processed copy if present, otherwise cropped or original. */
     val displayPath: String
-        get() = processedPath ?: originalPath
+        get() = processedPath ?: croppedPath ?: originalPath
 }
