@@ -47,6 +47,7 @@ fun GlassTopBar(
 
     GlassSurface(
         modifier = outerModifier,
+        level = GlassLevel.Floating,
         cornerRadius = 24.dp,
     ) {
         Row(

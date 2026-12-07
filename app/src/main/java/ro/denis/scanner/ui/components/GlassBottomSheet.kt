@@ -55,6 +55,7 @@ fun GlassBottomSheet(
     visible: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    level: GlassLevel = GlassLevel.Sheet,
     title: String? = null,
     headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -84,7 +85,7 @@ fun GlassBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ScannerColors.Scrim.copy(alpha = 0.50f))
+                    .background(ScannerColors.Scrim.copy(alpha = 0.60f))
                     .clickable(
                         interactionSource = scrimInteraction,
                         indication = null,
@@ -130,6 +131,7 @@ fun GlassBottomSheet(
                             }
                         },
                     ),
+                level = level,
                 cornerRadius = 28.dp,
                 topHighlightAlpha = 0.34f,
             ) {

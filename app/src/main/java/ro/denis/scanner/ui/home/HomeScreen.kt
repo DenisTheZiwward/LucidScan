@@ -71,6 +71,7 @@ import ro.denis.scanner.ui.components.GlassButton
 import ro.denis.scanner.ui.components.GlassButtonVariant
 import ro.denis.scanner.ui.components.GlassFab
 import ro.denis.scanner.ui.components.GlassIconButton
+import ro.denis.scanner.ui.components.GlassLevel
 import ro.denis.scanner.ui.components.GlassSurface
 import ro.denis.scanner.ui.components.GlassTextField
 import ro.denis.scanner.ui.components.LiquidGlassContainer
@@ -339,6 +340,7 @@ fun HomeScreen(
             GlassBottomSheet(
                 visible = menuDoc != null,
                 onDismissRequest = onDismissMenu,
+                level = GlassLevel.Dialog,
                 title = menuDoc?.name,
             ) {
                 if (menuDoc != null) {
@@ -368,6 +370,7 @@ fun HomeScreen(
             GlassBottomSheet(
                 visible = renameDoc != null,
                 onDismissRequest = onDismissRename,
+                level = GlassLevel.Dialog,
                 title = stringResource(R.string.home_rename_title),
             ) {
                 Column(
@@ -416,6 +419,7 @@ fun HomeScreen(
             GlassBottomSheet(
                 visible = deleteDoc != null,
                 onDismissRequest = onDismissDelete,
+                level = GlassLevel.Dialog,
                 title = stringResource(R.string.home_delete_title),
             ) {
                 if (deleteDoc != null) {

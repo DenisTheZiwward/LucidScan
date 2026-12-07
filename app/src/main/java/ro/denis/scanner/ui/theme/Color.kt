@@ -30,25 +30,29 @@ object ScannerColors {
     val BlobViolet = Color(0xFF5B21B6)
     val BlobIndigo = Color(0xFF1E3A8A)
 
-    // Surfaces & text
+    // Surfaces & text (high-contrast white/silver over dark glass)
     val Surface = Color(0xFF0B1026)
     val SurfaceContainerLowest = Color(0xFF0A1033)
     val SurfaceContainerLow = Color(0xFF121735)
     val SurfaceContainer = Color(0xFF181E42)
     val SurfaceContainerHigh = Color(0xFF222954)
     val SurfaceContainerHighest = Color(0xFF2C3566)
-    val OnSurface = Color(0xFFF1F5F9)
-    val OnSurfaceVariant = Color(0xFFA5B4CC)
+    val OnSurface = Color(0xF7F8FAFC) // ~97% white
+    val OnSurfaceVariant = Color(0xDCE2EAF8) // ~86% cool white (>= 4.5:1 even on 72% glass over white)
     val Outline = Color(0xFF64748B)
     val OutlineVariant = Color(0xFF334155)
     val Scrim = Color(0xFF040612)
 
     // Liquid glass surface tokens
-    val GlassTint = Color(0x1AFFFFFF) // ~10% white
-    val GlassTintElevated = Color(0x26FFFFFF) // ~15% white
-    val GlassBorder = Color(0x33FFFFFF) // 20% white
-    val GlassBorderSubtle = Color(0x26FFFFFF) // 15% white
+    val GlassBaseStart = Color(0xFF0A1033)
+    val GlassBaseEnd = Color(0xFF1B1450)
+    val GlassTextFieldFill = Color(0xD9060920) // Darker recessed inset for inputs inside dark sheets
+    val GlassSegmentedTrackFill = Color(0xCC060920)
+    val GlassTint = Color(0x14FFFFFF) // ~8% white specular sheen
+    val GlassTintElevated = Color(0x1AFFFFFF) // ~10% white sheen
+    val GlassBorder = Color(0x38FFFFFF) // ~22% white border
+    val GlassBorderSubtle = Color(0x2BFFFFFF) // ~17% white subtle border
     val GlassTopHighlight = Color(0x4DFFFFFF) // 30% white specular top edge
-    val GlassDragHandle = Color(0x4DFFFFFF)
-    val GlassFallbackSurface = Color(0xBF161C3B) // Translucent fallback below API 33 / without blur
+    val GlassDragHandle = Color(0x66FFFFFF)
+    val GlassFallbackSurface = Color(0xE60D1138) // Translucent fallback below API 33 / without blur
 }

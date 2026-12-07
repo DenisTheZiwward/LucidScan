@@ -96,6 +96,7 @@ import ro.denis.scanner.ui.components.GlassButton
 import ro.denis.scanner.ui.components.GlassButtonVariant
 import ro.denis.scanner.ui.components.GlassDockAction
 import ro.denis.scanner.ui.components.GlassIconButton
+import ro.denis.scanner.ui.components.GlassLevel
 import ro.denis.scanner.ui.components.GlassSurface
 import ro.denis.scanner.ui.components.GlassTextField
 import ro.denis.scanner.ui.components.GlassTopBar
@@ -664,6 +665,7 @@ fun PageEditorScreen(
             GlassBottomSheet(
                 visible = uiState.showRenameSheet,
                 onDismissRequest = onDismissRename,
+                level = GlassLevel.Dialog,
                 title = stringResource(R.string.home_rename_title),
             ) {
                 Column(
@@ -711,6 +713,7 @@ fun PageEditorScreen(
             GlassBottomSheet(
                 visible = uiState.showDeleteDocumentSheet,
                 onDismissRequest = onDismissDeleteDocument,
+                level = GlassLevel.Dialog,
                 title = stringResource(R.string.editor_delete_last_title),
             ) {
                 Text(

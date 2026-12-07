@@ -28,18 +28,39 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import ro.denis.scanner.ui.theme.ScannerColors
 
 /**
+ * Surface elevation / opacity preset so dark Liquid Glass maintains >= 4.5:1 text contrast even
+ * directly above bright white scanned pages.
+ *
+ * - [Floating]: top bar, bottom dock, floating badges, cards (`~72%` dark glass fill over blur).
+ * - [Sheet]: modal bottom sheets covering page previews (`~88%` dark glass fill over blur).
+ * - [Dialog]: modal dialogs, inputs, and controls inside sheets (`~92%` dark glass fill over blur).
+ */
+enum class GlassLevel(
+    val baseAlpha: Float,
+    val sheenAlpha: Float,
+) {
+    Floating(baseAlpha = 0.78f, sheenAlpha = 0.08f),
+    Sheet(baseAlpha = 0.88f, sheenAlpha = 0.08f),
+    Dialog(baseAlpha = 0.92f, sheenAlpha = 0.08f),
+}
+
+/**
  * Core Liquid Glass container surface.
  *
- * Uses Haze backdrop blur behind the surface, an AGSL [RuntimeShader] edge refraction pass on
- * API 33+, Haze blur or translucent fallback below API 33, a ~10% white tint, a 1dp 20% white
- * border, and a crisp top-edge specular highlight.
+ * Composites:
+ * 1. Live Haze backdrop blur (plus optional AGSL [RuntimeShader] edge refraction on API 33+).
+ * 2. A dark navy-to-violet gradient fill (`#0A1033 -> #1B1450`) scaled by [level] so light pages
+ *    behind the glass never wash out white/silver text.
+ * 3. A subtle 8–10% white specular sheen (or custom [tintColor]), crisp 1dp border, and top-edge
+ *    highlight.
  */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
+    level: GlassLevel = GlassLevel.Floating,
     cornerRadius: Dp = 24.dp,
     blurRadius: Dp = 24.dp,
-    tintColor: Color = ScannerColors.GlassTint,
+    tintColor: Color? = null,
     borderColor: Color = ScannerColors.GlassBorder,
     borderWidth: Dp = 1.dp,
     topHighlightAlpha: Float = 0.30f,
@@ -53,10 +74,19 @@ fun GlassSurface(
         HazeBlurStyle {
             blurRadius(blurRadius)
             noiseFactor(0f)
-            backgroundColor(ScannerColors.NavyDeep)
+            backgroundColor(ScannerColors.GlassBaseStart)
             fallbackColorEffect(HazeColorEffect.tint(ScannerColors.GlassFallbackSurface))
         }
     }
+    val baseGradient = remember(level) {
+        Brush.linearGradient(
+            colors = listOf(
+                ScannerColors.GlassBaseStart.copy(alpha = level.baseAlpha),
+                ScannerColors.GlassBaseEnd.copy(alpha = level.baseAlpha),
+            ),
+        )
+    }
+    val resolvedTint = tintColor ?: Color.White.copy(alpha = level.sheenAlpha)
 
     Box(
         modifier = modifier
@@ -75,7 +105,7 @@ fun GlassSurface(
                     height = (size.height - strokePx).coerceAtLeast(0f),
                 )
 
-                // 1dp perimeter border (default white 20%)
+                // 1dp perimeter border
                 if (borderColor.alpha > 0f && strokePx > 0f) {
                     drawRoundRect(
                         color = borderColor,
@@ -112,7 +142,7 @@ fun GlassSurface(
                 }
             },
     ) {
-        // Backdrop blur + optional API 33+ edge refraction confined to the backdrop layer
+        // 1. Backdrop blur + optional API 33+ edge refraction
         val backdropModifier = if (hazeState != null) {
             Modifier
                 .matchParentSize()
@@ -129,14 +159,23 @@ fun GlassSurface(
                 .matchParentSize()
                 .background(ScannerColors.GlassFallbackSurface)
         }
-
         Box(modifier = backdropModifier)
+
+        // 2. Dark navy-to-violet glass fill ABOVE the blur so bright white pages never wash it out
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(tintColor),
+                .background(baseGradient),
         )
 
+        // 3. Subtle specular sheen / custom input tint on top of dark glass
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(resolvedTint),
+        )
+
+        // 4. High-contrast foreground content
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             content()
         }

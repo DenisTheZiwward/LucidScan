@@ -67,7 +67,9 @@ fun GlassTextField(
 
         GlassSurface(
             modifier = Modifier.fillMaxWidth(),
+            level = GlassLevel.Dialog,
             cornerRadius = 24.dp,
+            tintColor = ScannerColors.GlassTextFieldFill,
             borderColor = borderColor,
         ) {
             Row(

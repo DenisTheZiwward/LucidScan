@@ -57,7 +57,7 @@
     <string name="filter_original">Original</string>
     <string name="filter_enhanced">Îmbunătățit</string>
     <string name="filter_sharp_color">Color clar</string>
-    <string name="filter_grayscale">Tonuri de gri</string>
+    <string name="filter_grayscale">Tonuri gri</string>
     <string name="filter_bw">Alb-negru</string>
     <string name="filter_sharp_bw">Alb-negru clar</string>
     <string name="filter_no_shadows">Fără umbre</string>

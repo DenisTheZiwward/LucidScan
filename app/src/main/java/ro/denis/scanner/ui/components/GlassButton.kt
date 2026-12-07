@@ -114,6 +114,8 @@ fun GlassButton(
                         onClick = onClick,
                     ),
                 cornerRadius = cornerRadius,
+                level = GlassLevel.Dialog,
+                tintColor = Color(0x1AFFFFFF),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 GlassButtonContent(

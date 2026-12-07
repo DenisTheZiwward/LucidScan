@@ -53,7 +53,9 @@ fun GlassSegmentedControl(
 
     GlassSurface(
         modifier = modifier.fillMaxWidth(),
+        level = GlassLevel.Dialog,
         cornerRadius = 24.dp,
+        tintColor = ScannerColors.GlassSegmentedTrackFill,
         borderColor = ScannerColors.GlassBorderSubtle,
     ) {
         BoxWithConstraints(

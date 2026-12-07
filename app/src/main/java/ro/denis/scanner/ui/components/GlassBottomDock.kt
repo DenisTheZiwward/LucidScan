@@ -53,6 +53,7 @@ fun GlassBottomDock(
 
     GlassSurface(
         modifier = outerModifier,
+        level = GlassLevel.Floating,
         cornerRadius = 28.dp,
     ) {
         val useScrollableRow = actions.size > 5
