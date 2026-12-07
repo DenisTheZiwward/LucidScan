@@ -42,6 +42,9 @@ class DocumentFileStore internal constructor(
     fun croppedDir(docId: Long): File =
         File(documentDir(docId), CROPPED_DIR).apply { mkdirs() }
 
+    fun pdfFile(docId: Long, fileName: String = "document.pdf"): File =
+        File(documentDir(docId).apply { mkdirs() }, fileName)
+
     fun thumbnailFile(docId: Long): File =
         File(documentDir(docId).apply { mkdirs() }, THUMBNAIL_FILE)
 

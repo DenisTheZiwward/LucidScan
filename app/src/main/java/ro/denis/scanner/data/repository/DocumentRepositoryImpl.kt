@@ -68,6 +68,33 @@ class DocumentRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun createPdfDocument(
+        name: String,
+        pageCount: Int,
+        pdfUri: String,
+        thumbnailPath: String?,
+        createdAt: Long,
+    ): Long {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "Document name must not be blank" }
+        return documentDao.insert(
+            DocumentEntity(
+                name = trimmed,
+                createdAt = createdAt,
+                updatedAt = createdAt,
+                pageCount = pageCount,
+                pdfUri = pdfUri,
+                thumbnailPath = thumbnailPath,
+            ),
+        )
+    }
+
+    override suspend fun getDocumentById(documentId: Long): Document? =
+        documentDao.getById(documentId)?.toDomain()
+
+    override suspend fun getStoredPageCount(documentId: Long): Int =
+        pageDao.getPagesForDocument(documentId).size
+
     override suspend fun renameDocument(documentId: Long, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return

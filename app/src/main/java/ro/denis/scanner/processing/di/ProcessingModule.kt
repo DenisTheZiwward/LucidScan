@@ -10,8 +10,12 @@ import ro.denis.scanner.processing.filters.DocumentFilterEngine
 import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.processing.ocr.OcrEngineRouter
 import ro.denis.scanner.processing.ocr.PageOcrEngine
+import ro.denis.scanner.processing.pdf.AndroidPdfPageThumbnailLoader
 import ro.denis.scanner.processing.pdf.PdfGenerator
 import ro.denis.scanner.processing.pdf.PdfGeneratorImpl
+import ro.denis.scanner.processing.pdf.PdfMerger
+import ro.denis.scanner.processing.pdf.PdfMergerImpl
+import ro.denis.scanner.processing.pdf.PdfPageThumbnailLoader
 import javax.inject.Singleton
 
 /** Hilt bindings for image processing, PDF, and OCR pipelines. */
@@ -29,6 +33,17 @@ abstract class ProcessingModule {
     abstract fun bindPdfGenerator(
         impl: PdfGeneratorImpl,
     ): PdfGenerator
+
+    @Binds
+    @Singleton
+    abstract fun bindPdfMerger(
+        impl: PdfMergerImpl,
+    ): PdfMerger
+
+    @Binds
+    abstract fun bindPdfPageThumbnailLoader(
+        impl: AndroidPdfPageThumbnailLoader,
+    ): PdfPageThumbnailLoader
 
     @Binds
     @Singleton

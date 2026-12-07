@@ -2,6 +2,7 @@ package ro.denis.scanner.ui.home
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -47,8 +50,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Liquid Glass document grid card showing the 3:4 page thumbnail, title, Romanian short date,
- * and page count. Supports click and long-press actions.
+ * Liquid Glass document grid card showing the 3:4 page thumbnail, PDF readiness badge, title,
+ * Romanian short date, page count, and numbered multi-selection indicator when active.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -57,6 +60,8 @@ fun DocumentCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isSelectionMode: Boolean = false,
+    selectionOrder: Int? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val (interactionSource, scale) = rememberGlassPressInteraction(enabled = true)
@@ -66,6 +71,7 @@ fun DocumentCard(
         count = document.pageCount,
         document.pageCount,
     )
+    val isSelected = selectionOrder != null
 
     GlassSurface(
         modifier = modifier
@@ -84,6 +90,9 @@ fun DocumentCard(
                 },
             ),
         cornerRadius = 24.dp,
+        borderColor = if (isSelected) ScannerColors.ElectricCyan else ScannerColors.GlassBorder,
+        borderWidth = if (isSelected) 2.dp else 1.dp,
+        tintColor = if (isSelected) ScannerColors.GlassTintElevated else ScannerColors.GlassTint,
     ) {
         Column(
             modifier = Modifier
@@ -126,6 +135,67 @@ fun DocumentCard(
                         tint = ScannerColors.Outline,
                         modifier = Modifier.size(40.dp),
                     )
+                }
+
+                if (!document.pdfUri.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ScannerColors.NavyDeep.copy(alpha = 0.88f))
+                            .border(
+                                width = 1.dp,
+                                color = ScannerColors.ElectricCyan.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_badge_pdf),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = ScannerColors.ElectricCyan,
+                        )
+                    }
+                }
+
+                if (isSelectionMode || isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) {
+                                    ScannerColors.ElectricCyan
+                                } else {
+                                    ScannerColors.NavyDeep.copy(alpha = 0.72f)
+                                },
+                            )
+                            .border(
+                                width = 1.5.dp,
+                                color = if (isSelected) {
+                                    ScannerColors.OnElectricCyan.copy(alpha = 0.25f)
+                                } else {
+                                    Color.White.copy(alpha = 0.75f)
+                                },
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selectionOrder != null) {
+                            Text(
+                                text = selectionOrder.toString(),
+                                style = MaterialTheme.typography.labelMedium.tabularNums.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = ScannerColors.OnElectricCyan,
+                            )
+                        }
+                    }
                 }
             }
 

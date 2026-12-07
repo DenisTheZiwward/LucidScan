@@ -6,6 +6,8 @@ import java.util.Locale
 /** Formats default names and user-configured templates for newly scanned documents. */
 object DocumentNameFormatter {
     const val DEFAULT_TEMPLATE = "Scan_yyyy-MM-dd_HHmm"
+    const val DEFAULT_MERGED_TEMPLATE = "Merged_yyyy-MM-dd_HHmm"
+    const val DEFAULT_IMPORTED_PDF_TEMPLATE = "PDF_yyyy-MM-dd_HHmm"
 
     val PRESET_TEMPLATES = listOf(
         "Scan_yyyy-MM-dd_HHmm",
@@ -55,4 +57,10 @@ object DocumentNameFormatter {
 
     fun defaultScanName(timestampMillis: Long = System.currentTimeMillis()): String =
         formatFromTemplate(DEFAULT_TEMPLATE, timestampMillis)
+
+    fun defaultMergedName(timestampMillis: Long = System.currentTimeMillis()): String =
+        formatFromTemplate(DEFAULT_MERGED_TEMPLATE, timestampMillis)
+
+    fun defaultImportedPdfName(timestampMillis: Long = System.currentTimeMillis()): String =
+        formatFromTemplate(DEFAULT_IMPORTED_PDF_TEMPLATE, timestampMillis)
 }

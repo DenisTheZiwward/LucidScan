@@ -641,6 +641,20 @@ class PageEditorViewModelTest {
 
         override suspend fun createDocument(name: String, createdAt: Long): Long = 1L
 
+        override suspend fun createPdfDocument(
+            name: String,
+            pageCount: Int,
+            pdfUri: String,
+            thumbnailPath: String?,
+            createdAt: Long,
+        ): Long = 1L
+
+        override suspend fun getDocumentById(documentId: Long): Document? =
+            documents.value.firstOrNull { it.id == documentId }
+
+        override suspend fun getStoredPageCount(documentId: Long): Int =
+            pages.value.count { it.documentId == documentId }
+
         override suspend fun renameDocument(documentId: Long, newName: String) {
             documents.value = documents.value.map {
                 if (it.id == documentId) it.copy(name = newName) else it

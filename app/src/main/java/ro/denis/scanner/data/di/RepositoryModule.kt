@@ -6,7 +6,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import ro.denis.scanner.data.repository.DataStoreSettingsRepository
 import ro.denis.scanner.data.repository.DocumentRepositoryImpl
+import ro.denis.scanner.data.storage.AndroidPdfAvailabilityChecker
 import ro.denis.scanner.data.storage.OcrLanguageManager
+import ro.denis.scanner.data.storage.PdfAvailabilityChecker
 import ro.denis.scanner.data.storage.PdfExportStorage
 import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.repository.OcrLanguageRepository
@@ -41,4 +43,10 @@ abstract class RepositoryModule {
     abstract fun bindOcrLanguageRepository(
         impl: OcrLanguageManager,
     ): OcrLanguageRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPdfAvailabilityChecker(
+        impl: AndroidPdfAvailabilityChecker,
+    ): PdfAvailabilityChecker
 }

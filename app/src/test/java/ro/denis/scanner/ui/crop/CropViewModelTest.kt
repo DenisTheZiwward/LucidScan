@@ -192,6 +192,17 @@ class CropViewModelTest {
         override fun observeDocument(documentId: Long): Flow<Document?> = documents.map { it.firstOrNull() }
         override fun observePages(documentId: Long): Flow<List<Page>> = pages
         override suspend fun createDocument(name: String, createdAt: Long): Long = DOC_ID
+        override suspend fun createPdfDocument(
+            name: String,
+            pageCount: Int,
+            pdfUri: String,
+            thumbnailPath: String?,
+            createdAt: Long,
+        ): Long = DOC_ID
+        override suspend fun getDocumentById(documentId: Long): Document? =
+            documents.value.firstOrNull { it.id == documentId }
+        override suspend fun getStoredPageCount(documentId: Long): Int =
+            pages.value.count { it.documentId == documentId }
         override suspend fun renameDocument(documentId: Long, newName: String) = Unit
         override suspend fun deleteDocument(documentId: Long) = Unit
         override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long): Long = PAGE_ID

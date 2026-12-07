@@ -18,6 +18,18 @@ interface DocumentRepository {
         createdAt: Long = System.currentTimeMillis(),
     ): Long
 
+    suspend fun createPdfDocument(
+        name: String,
+        pageCount: Int,
+        pdfUri: String,
+        thumbnailPath: String?,
+        createdAt: Long = System.currentTimeMillis(),
+    ): Long
+
+    suspend fun getDocumentById(documentId: Long): Document?
+
+    suspend fun getStoredPageCount(documentId: Long): Int
+
     suspend fun renameDocument(documentId: Long, newName: String)
 
     suspend fun deleteDocument(documentId: Long)

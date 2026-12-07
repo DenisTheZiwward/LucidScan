@@ -1,6 +1,9 @@
 package ro.denis.scanner.ui.home
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,10 +32,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -53,15 +58,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.hazeSource
 import ro.denis.scanner.R
+import ro.denis.scanner.data.storage.PdfUriHelper
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.ui.capture.DocumentScannerClient
 import ro.denis.scanner.ui.capture.ScannerLaunchResult
@@ -77,8 +85,9 @@ import ro.denis.scanner.ui.components.GlassTextField
 import ro.denis.scanner.ui.components.LiquidGlassContainer
 import ro.denis.scanner.ui.theme.ScannerColors
 import ro.denis.scanner.ui.theme.ScannerTheme
+import ro.denis.scanner.ui.theme.tabularNums
 
-/** Stateful route composable connecting [HomeViewModel] and ML Kit Document Scanner to [HomeScreen]. */
+/** Stateful route composable connecting [HomeViewModel], scanner capture, and PDF import to [HomeScreen]. */
 @Composable
 fun HomeRoute(
     modifier: Modifier = Modifier,
@@ -86,11 +95,16 @@ fun HomeRoute(
     onOpenSettings: () -> Unit = {},
     onOpenComponentGallery: (() -> Unit)? = null,
     onOpenDocument: (Long) -> Unit = {},
+    onOpenMerge: (List<Long>) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val resources = LocalResources.current
+
+    BackHandler(enabled = uiState.isSelectionMode) {
+        viewModel.onClearSelection()
+    }
 
     val scannerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -103,10 +117,38 @@ fun HomeRoute(
         }
     }
 
+    val importPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onImportExternalPdf(uri)
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is HomeEvent.NavigateToEditor -> onOpenDocument(event.documentId)
+                is HomeEvent.NavigateToMerge -> onOpenMerge(event.documentIds)
+                is HomeEvent.OpenExternalPdf -> {
+                    val shareableUri = runCatching {
+                        PdfUriHelper.toShareableUri(context, event.uri.toString())
+                    }.getOrNull()
+                    if (shareableUri == null) {
+                        viewModel.onOpenPdfFailed()
+                    } else {
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(shareableUri, "application/pdf")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        try {
+                            context.startActivity(viewIntent)
+                        } catch (_: ActivityNotFoundException) {
+                            viewModel.onOpenPdfFailed()
+                        }
+                    }
+                }
+
                 is HomeEvent.ShowMessage -> {
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(resources.getString(event.messageResId))
@@ -119,15 +161,24 @@ fun HomeRoute(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onSearchQueryChange = viewModel::onSearchQueryChange,
-        onDocumentClick = { document -> onOpenDocument(document.id) },
+        onDocumentClick = viewModel::onDocumentClick,
         onDocumentLongPress = viewModel::onDocumentLongPress,
-        onDismissMenu = viewModel::onDismissMenu,
-        onRequestRename = viewModel::onRequestRename,
+        onClearSelection = viewModel::onClearSelection,
+        onRequestMergeSelected = viewModel::onRequestMergeSelected,
+        onRequestRenameSelected = viewModel::onRequestRenameSelected,
         onConfirmRename = viewModel::onConfirmRename,
         onDismissRename = viewModel::onDismissRename,
-        onRequestDelete = viewModel::onRequestDelete,
+        onRequestDeleteSelected = viewModel::onRequestDeleteSelected,
         onConfirmDelete = viewModel::onConfirmDelete,
         onDismissDelete = viewModel::onDismissDelete,
+        onDismissUnexportedDialog = viewModel::onDismissUnexportedDialog,
+        onConfirmExportAndMerge = viewModel::onConfirmExportAndMerge,
+        onOpenUnexportedInEditor = viewModel::onOpenUnexportedInEditor,
+        onImportPdfClick = {
+            if (!uiState.isImporting) {
+                importPdfLauncher.launch(arrayOf("application/pdf"))
+            }
+        },
         onScanClick = {
             if (uiState.isImporting) return@HomeScreen
             val activity = context.findActivity()
@@ -164,20 +215,25 @@ fun HomeRoute(
     )
 }
 
-/** Stateless Home screen displaying the Liquid Glass document grid, search, and empty state. */
+/** Stateless Home screen displaying the Liquid Glass document grid, multi-select top bar, search, and PDF import. */
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
     onSearchQueryChange: (String) -> Unit,
     onDocumentClick: (Document) -> Unit,
     onDocumentLongPress: (Document) -> Unit,
-    onDismissMenu: () -> Unit,
-    onRequestRename: (Document) -> Unit,
+    onClearSelection: () -> Unit,
+    onRequestMergeSelected: () -> Unit,
+    onRequestRenameSelected: () -> Unit,
     onConfirmRename: (String) -> Unit,
     onDismissRename: () -> Unit,
-    onRequestDelete: (Document) -> Unit,
+    onRequestDeleteSelected: () -> Unit,
     onConfirmDelete: () -> Unit,
     onDismissDelete: () -> Unit,
+    onDismissUnexportedDialog: () -> Unit,
+    onConfirmExportAndMerge: () -> Unit,
+    onOpenUnexportedInEditor: () -> Unit,
+    onImportPdfClick: () -> Unit,
     onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -186,6 +242,9 @@ fun HomeScreen(
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val selectionIndexMap = remember(uiState.selectedDocumentIds) {
+        uiState.selectedDocumentIds.withIndex().associate { (idx, id) -> id to (idx + 1) }
+    }
 
     LiquidGlassContainer(modifier = modifier.fillMaxSize()) { hazeState ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -207,61 +266,85 @@ fun HomeScreen(
                     key = "home_header",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.displayMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                    if (uiState.isSelectionMode) {
+                        SelectionTopBar(
+                            selectedCount = uiState.selectedDocumentIds.size,
+                            onClearSelection = onClearSelection,
+                            onMergeClick = onRequestMergeSelected,
+                            onRenameClick = onRequestRenameSelected,
+                            onDeleteClick = onRequestDeleteSelected,
                         )
+                    } else {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (onOpenComponentGallery != null) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.displayMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (onOpenComponentGallery != null) {
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.Palette,
+                                        contentDescription = stringResource(R.string.open_component_gallery),
+                                        onClick = onOpenComponentGallery,
+                                    )
+                                }
                                 GlassIconButton(
-                                    icon = Icons.Rounded.Palette,
-                                    contentDescription = stringResource(R.string.open_component_gallery),
-                                    onClick = onOpenComponentGallery,
+                                    icon = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.settings_open_cd),
+                                    onClick = onOpenSettings,
                                 )
                             }
-                            GlassIconButton(
-                                icon = Icons.Rounded.Settings,
-                                contentDescription = stringResource(R.string.settings_open_cd),
-                                onClick = onOpenSettings,
-                            )
                         }
                     }
                 }
 
-                item(
-                    key = "home_search",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    GlassTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        placeholder = stringResource(R.string.home_search_placeholder),
-                        leadingIcon = Icons.Rounded.Search,
-                        trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
-                            {
-                                GlassIconButton(
-                                    icon = Icons.Rounded.Close,
-                                    contentDescription = stringResource(R.string.home_clear_search),
-                                    onClick = { onSearchQueryChange("") },
-                                    size = 32.dp,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    )
+                if (!uiState.isSelectionMode) {
+                    item(
+                        key = "home_search_and_import",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            GlassTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = onSearchQueryChange,
+                                placeholder = stringResource(R.string.home_search_placeholder),
+                                leadingIcon = Icons.Rounded.Search,
+                                trailingIcon = if (uiState.searchQuery.isNotEmpty()) {
+                                    {
+                                        GlassIconButton(
+                                            icon = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.home_clear_search),
+                                            onClick = { onSearchQueryChange("") },
+                                            size = 32.dp,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            )
+                            GlassButton(
+                                text = stringResource(R.string.home_import_pdf),
+                                onClick = onImportPdfClick,
+                                variant = GlassButtonVariant.Secondary,
+                                icon = Icons.Rounded.FileOpen,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
 
                 if (uiState.isLoading) {
@@ -300,6 +383,8 @@ fun HomeScreen(
                     ) { document ->
                         DocumentCard(
                             document = document,
+                            isSelectionMode = uiState.isSelectionMode,
+                            selectionOrder = selectionIndexMap[document.id],
                             onClick = { onDocumentClick(document) },
                             onLongClick = { onDocumentLongPress(document) },
                         )
@@ -307,16 +392,17 @@ fun HomeScreen(
                 }
             }
 
-            // Floating bottom-center Scan FAB
-            GlassFab(
-                text = stringResource(R.string.home_scan_fab),
-                icon = Icons.Rounded.DocumentScanner,
-                onClick = onScanClick,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 24.dp),
-            )
+            if (!uiState.isSelectionMode) {
+                GlassFab(
+                    text = stringResource(R.string.home_scan_fab),
+                    icon = Icons.Rounded.DocumentScanner,
+                    onClick = onScanClick,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 24.dp),
+                )
+            }
 
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -331,30 +417,6 @@ fun HomeScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                    )
-                }
-            }
-
-            // Long-press action sheet (Rename / Delete)
-            val menuDoc = uiState.menuDocument
-            GlassBottomSheet(
-                visible = menuDoc != null,
-                onDismissRequest = onDismissMenu,
-                level = GlassLevel.Dialog,
-                title = menuDoc?.name,
-            ) {
-                if (menuDoc != null) {
-                    GlassButton(
-                        text = stringResource(R.string.home_action_rename),
-                        onClick = { onRequestRename(menuDoc) },
-                        icon = Icons.Rounded.Edit,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    GlassButton(
-                        text = stringResource(R.string.home_action_delete),
-                        onClick = { onRequestDelete(menuDoc) },
-                        icon = Icons.Rounded.DeleteOutline,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -414,17 +476,27 @@ fun HomeScreen(
                 }
             }
 
-            // Delete confirmation bottom sheet
-            val deleteDoc = uiState.deleteDocument
+            // Delete confirmation bottom sheet (single or multiple selected)
+            val deleteDocs = uiState.deleteDocuments
+            val deleteTitle = if (deleteDocs.size > 1) {
+                stringResource(R.string.home_delete_multi_title)
+            } else {
+                stringResource(R.string.home_delete_title)
+            }
             GlassBottomSheet(
-                visible = deleteDoc != null,
+                visible = deleteDocs.isNotEmpty(),
                 onDismissRequest = onDismissDelete,
                 level = GlassLevel.Dialog,
-                title = stringResource(R.string.home_delete_title),
+                title = deleteTitle,
             ) {
-                if (deleteDoc != null) {
+                if (deleteDocs.isNotEmpty()) {
+                    val message = if (deleteDocs.size > 1) {
+                        stringResource(R.string.home_delete_multi_message, deleteDocs.size)
+                    } else {
+                        stringResource(R.string.home_delete_message, deleteDocs.first().name)
+                    }
                     Text(
-                        text = stringResource(R.string.home_delete_message, deleteDoc.name),
+                        text = message,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -448,7 +520,65 @@ fun HomeScreen(
                 }
             }
 
-            // Importing scanned pages overlay
+            // Unexported documents for merge dialog
+            val missingForMerge = uiState.unexportedForMerge
+            GlassBottomSheet(
+                visible = missingForMerge.isNotEmpty(),
+                onDismissRequest = onDismissUnexportedDialog,
+                level = GlassLevel.Dialog,
+                title = stringResource(R.string.home_merge_export_required_title),
+            ) {
+                if (missingForMerge.isNotEmpty()) {
+                    val docNames = missingForMerge.joinToString(", ") { "„${it.name}”" }
+                    Text(
+                        text = stringResource(R.string.home_merge_export_required_message, docNames),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (uiState.isExportingForMerge) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                color = ScannerColors.ElectricCyan,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.home_merge_exporting_progress),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ScannerColors.ElectricCyan,
+                            )
+                        }
+                    }
+                    GlassButton(
+                        text = stringResource(R.string.home_merge_export_and_merge),
+                        onClick = onConfirmExportAndMerge,
+                        variant = GlassButtonVariant.Primary,
+                        enabled = !uiState.isExportingForMerge,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (missingForMerge.size == 1) {
+                        GlassButton(
+                            text = stringResource(R.string.home_merge_open_editor),
+                            onClick = onOpenUnexportedInEditor,
+                            variant = GlassButtonVariant.Secondary,
+                            enabled = !uiState.isExportingForMerge,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismissUnexportedDialog,
+                        variant = GlassButtonVariant.Secondary,
+                        enabled = !uiState.isExportingForMerge,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Importing scanned pages or external PDF overlay
             if (uiState.isImporting) {
                 val blockInteraction = remember { MutableInteractionSource() }
                 Box(
@@ -485,6 +615,71 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SelectionTopBar(
+    selectedCount: Int,
+    onClearSelection: () -> Unit,
+    onMergeClick: () -> Unit,
+    onRenameClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+) {
+    GlassSurface(
+        level = GlassLevel.Floating,
+        cornerRadius = 24.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.home_selection_close),
+                onClick = onClearSelection,
+                size = 38.dp,
+            )
+            Text(
+                text = pluralStringResource(
+                    id = R.plurals.home_selected_count,
+                    count = selectedCount,
+                    selectedCount,
+                ),
+                style = MaterialTheme.typography.titleMedium.tabularNums,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectedCount == 1) {
+                GlassIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.home_action_rename),
+                    onClick = onRenameClick,
+                    size = 38.dp,
+                )
+            }
+            GlassIconButton(
+                icon = Icons.Rounded.DeleteOutline,
+                contentDescription = stringResource(R.string.home_action_delete),
+                onClick = onDeleteClick,
+                size = 38.dp,
+            )
+            GlassButton(
+                text = stringResource(R.string.home_action_merge),
+                onClick = onMergeClick,
+                variant = GlassButtonVariant.Primary,
+                icon = Icons.AutoMirrored.Rounded.CallMerge,
+                enabled = selectedCount >= 2,
+            )
         }
     }
 }
@@ -565,13 +760,18 @@ private fun HomeScreenPopulatedPreview() {
             onSearchQueryChange = {},
             onDocumentClick = {},
             onDocumentLongPress = {},
-            onDismissMenu = {},
-            onRequestRename = {},
+            onClearSelection = {},
+            onRequestMergeSelected = {},
+            onRequestRenameSelected = {},
             onConfirmRename = {},
             onDismissRename = {},
-            onRequestDelete = {},
+            onRequestDeleteSelected = {},
             onConfirmDelete = {},
             onDismissDelete = {},
+            onDismissUnexportedDialog = {},
+            onConfirmExportAndMerge = {},
+            onOpenUnexportedInEditor = {},
+            onImportPdfClick = {},
             onScanClick = {},
             onOpenComponentGallery = {},
         )
@@ -587,13 +787,18 @@ private fun HomeScreenEmptyPreview() {
             onSearchQueryChange = {},
             onDocumentClick = {},
             onDocumentLongPress = {},
-            onDismissMenu = {},
-            onRequestRename = {},
+            onClearSelection = {},
+            onRequestMergeSelected = {},
+            onRequestRenameSelected = {},
             onConfirmRename = {},
             onDismissRename = {},
-            onRequestDelete = {},
+            onRequestDeleteSelected = {},
             onConfirmDelete = {},
             onDismissDelete = {},
+            onDismissUnexportedDialog = {},
+            onConfirmExportAndMerge = {},
+            onOpenUnexportedInEditor = {},
+            onImportPdfClick = {},
             onScanClick = {},
         )
     }

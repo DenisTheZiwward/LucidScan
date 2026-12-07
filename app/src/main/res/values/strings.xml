@@ -160,6 +160,50 @@
         <item quantity="other">%d limbi descărcate</item>
     </plurals>
 
+    <string name="home_import_pdf">Importă PDF</string>
+    <string name="home_import_pdf_success">PDF importat în istoric.</string>
+    <string name="home_import_pdf_error">Nu am putut importa fișierul PDF.</string>
+    <string name="home_open_pdf_unavailable">Nu a fost găsită nicio aplicație pentru a deschide fișierul PDF.</string>
+    <string name="home_badge_pdf">PDF</string>
+    <string name="home_selection_close">Ieși din selecție</string>
+    <string name="home_action_merge">Unește</string>
+    <string name="home_delete_multi_title">Ștergi documentele selectate?</string>
+    <string name="home_delete_multi_message">Cele %1$d documente selectate și fișierele asociate vor fi șterse definitiv.</string>
+    <string name="home_merge_export_required_title">Documente neexportate</string>
+    <string name="home_merge_export_required_message">Doar documentele cu PDF exportat pot fi unite. Următoarele nu au încă un PDF: %1$s</string>
+    <string name="home_merge_export_and_merge">Exportă și unește</string>
+    <string name="home_merge_open_editor">Deschide în editor</string>
+    <string name="home_merge_exporting_progress">Se exportă documentele pentru unire…</string>
+    <string name="home_merge_export_error">Nu am putut exporta unul dintre documente.</string>
+
+    <plurals name="home_selected_count">
+        <item quantity="one">%d selectat</item>
+        <item quantity="few">%d selectate</item>
+        <item quantity="other">%d selectate</item>
+    </plurals>
+
+    <string name="merge_title">Unește PDF</string>
+    <string name="merge_export">Exportă</string>
+    <string name="merge_sources_header">Ordine fișiere PDF</string>
+    <string name="merge_sources_pages_count">%1$d pag.</string>
+    <string name="merge_pages_hint">Ține apăsat pe o pagină pentru a reordona</string>
+    <string name="merge_empty_error">Adaugă cel puțin o pagină pentru a exporta.</string>
+    <string name="merge_load_error">Nu am putut încărca paginile unuia dintre PDF-uri.</string>
+    <string name="merge_page_deleted">Pagină eliminată din unire</string>
+    <string name="merge_rotate_page_cd">Rotește pagina</string>
+    <string name="merge_delete_page_cd">Șterge pagina</string>
+    <string name="merge_export_sheet_title">Exportă PDF unit</string>
+    <string name="merge_export_summary">%1$d pagini din %2$d fișiere • păstrează calitatea și textul OCR</string>
+    <string name="merge_generating_progress">Se unesc paginile (%1$d / %2$d)…</string>
+    <string name="merge_cancelled">Unirea a fost anulată.</string>
+    <string name="merge_error">Nu am putut uni fișierele PDF. Încearcă din nou.</string>
+
+    <plurals name="merge_total_pages">
+        <item quantity="one">%d pagină</item>
+        <item quantity="few">%d pagini</item>
+        <item quantity="other">%d pagini</item>
+    </plurals>
+
     <plurals name="page_count">
         <item quantity="one">%d pagină</item>
         <item quantity="few">%d pagini</item>

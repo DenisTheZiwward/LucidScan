@@ -20,6 +20,7 @@ import ro.denis.scanner.BuildConfig
 import ro.denis.scanner.ui.crop.CropRoute
 import ro.denis.scanner.ui.editor.PageEditorRoute
 import ro.denis.scanner.ui.home.HomeRoute
+import ro.denis.scanner.ui.merge.MergeRoute
 import ro.denis.scanner.ui.reorder.ReorderRoute
 import ro.denis.scanner.ui.settings.OcrLanguagesRoute
 import ro.denis.scanner.ui.settings.SettingsRoute
@@ -69,6 +70,9 @@ fun ScannerNavHost(
                 },
                 onOpenDocument = { documentId ->
                     navController.navigate(ScannerRoute.pageEditor(documentId))
+                },
+                onOpenMerge = { documentIds ->
+                    navController.navigate(ScannerRoute.merge(documentIds))
                 },
             )
         }
@@ -127,6 +131,21 @@ fun ScannerNavHost(
         ) {
             ReorderRoute(
                 onBack = { navController.navigateUp() },
+            )
+        }
+        composable(
+            route = ScannerRoute.MERGE,
+            arguments = listOf(
+                navArgument(ScannerRoute.MERGE_ARG_IDS) {
+                    type = NavType.StringType
+                },
+            ),
+        ) {
+            MergeRoute(
+                onBack = { navController.navigateUp() },
+                onMergeCompleted = {
+                    navController.popBackStack(ScannerRoute.HOME, inclusive = false)
+                },
             )
         }
         if (BuildConfig.DEBUG) {
