@@ -1,17 +1,14 @@
 package ro.denis.scanner.processing.ocr
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import ro.denis.scanner.domain.model.OcrEngine
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -27,7 +24,11 @@ class MlKitPageOcrEngine @Inject constructor() : PageOcrEngine {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
-    override suspend fun recognizeBitmap(bitmap: Bitmap): PageOcrResult {
+    override suspend fun recognizeBitmap(
+        bitmap: Bitmap,
+        engine: OcrEngine,
+        languageCodes: List<String>,
+    ): PageOcrResult {
         val inputImage = InputImage.fromBitmap(bitmap, 0)
         val resultText = suspendCancellableCoroutine { continuation ->
             recognizer.process(inputImage)
@@ -43,113 +44,87 @@ class MlKitPageOcrEngine @Inject constructor() : PageOcrEngine {
                 }
         }
 
-        val lines = mutableListOf<OcrTextLine>()
+        val blocks = mutableListOf<OcrTextBlock>()
+        val flatLines = mutableListOf<OcrTextLine>()
+
         resultText.textBlocks.forEach { block ->
+            val linesInBlock = mutableListOf<OcrTextLine>()
             block.lines.forEach { line ->
                 val trimmed = line.text.trim()
                 val rect = line.boundingBox
                 if (trimmed.isNotEmpty() && rect != null && rect.width() > 0 && rect.height() > 0) {
-                    lines += OcrTextLine(
-                        text = trimmed,
-                        boundingBox = OcrBoundingBox(
-                            left = rect.left.toFloat(),
-                            top = rect.top.toFloat(),
-                            right = rect.right.toFloat(),
-                            bottom = rect.bottom.toFloat(),
-                        ),
+                    val lineBox = OcrBoundingBox(
+                        left = rect.left.toFloat(),
+                        top = rect.top.toFloat(),
+                        right = rect.right.toFloat(),
+                        bottom = rect.bottom.toFloat(),
                     )
+                    val words = line.elements.mapNotNull { element ->
+                        val wText = element.text.trim()
+                        val wRect = element.boundingBox
+                        if (wText.isNotEmpty() && wRect != null &&
+                            wRect.width() > 0 && wRect.height() > 0
+                        ) {
+                            OcrWord(
+                                text = wText,
+                                boundingBox = OcrBoundingBox(
+                                    left = wRect.left.toFloat(),
+                                    top = wRect.top.toFloat(),
+                                    right = wRect.right.toFloat(),
+                                    bottom = wRect.bottom.toFloat(),
+                                ),
+                            )
+                        } else {
+                            null
+                        }
+                    }.ifEmpty {
+                        listOf(OcrWord(trimmed, lineBox))
+                    }
+                    val textLine = OcrTextLine(
+                        text = trimmed,
+                        boundingBox = lineBox,
+                        words = words,
+                    )
+                    linesInBlock += textLine
+                    flatLines += textLine
                 }
+            }
+            if (linesInBlock.isNotEmpty()) {
+                blocks += OcrTextBlock(lines = linesInBlock)
             }
         }
 
-        val fullText = lines.joinToString(separator = "\n") { it.text }.trim()
+        val fullText = blocks
+            .joinToString(separator = "\n\n") { block ->
+                block.lines.joinToString(separator = "\n") { it.text }
+            }
+            .trim()
+
         return PageOcrResult(
             fullText = fullText,
-            lines = lines,
+            lines = flatLines,
             imageWidthPx = bitmap.width,
             imageHeightPx = bitmap.height,
+            blocks = blocks,
         )
     }
 
     override suspend fun recognizePage(
         imageFile: File,
         extraRotationDegrees: Int,
+        engine: OcrEngine,
+        languageCodes: List<String>,
     ): PageOcrResult = withContext(Dispatchers.Default) {
-        if (!imageFile.exists()) {
-            throw IOException("Missing page image for OCR: ${imageFile.absolutePath}")
-        }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(imageFile.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw IOException("Invalid page bounds for OCR: ${imageFile.name}")
-        }
-
-        val sampleSize = computeInSampleSize(
-            width = bounds.outWidth,
-            height = bounds.outHeight,
-            maxDimension = MAX_OCR_DIMENSION_PX,
+        val oriented = OcrBitmapLoader.loadOrientedBitmap(
+            imageFile = imageFile,
+            extraRotationDegrees = extraRotationDegrees,
+            maxDimensionPx = MAX_OCR_DIMENSION_PX,
         )
-        val decoded = BitmapFactory.decodeFile(
-            imageFile.absolutePath,
-            BitmapFactory.Options().apply { inSampleSize = sampleSize },
-        ) ?: throw IOException("Failed to decode image for OCR: ${imageFile.name}")
-
-        var oriented: Bitmap? = null
         try {
-            val totalRotation =
-                ((readExifRotationDegrees(imageFile) + extraRotationDegrees) % 360 + 360) % 360
-            oriented = if (totalRotation != 0) {
-                val matrix = Matrix().apply { postRotate(totalRotation.toFloat()) }
-                Bitmap.createBitmap(
-                    decoded,
-                    0,
-                    0,
-                    decoded.width,
-                    decoded.height,
-                    matrix,
-                    true,
-                )
-            } else {
-                decoded
-            }
-            recognizeBitmap(oriented)
+            recognizeBitmap(oriented, engine, languageCodes)
         } finally {
-            if (oriented != null && oriented !== decoded) {
-                oriented.recycle()
-            }
-            if (!decoded.isRecycled) {
-                decoded.recycle()
-            }
+            if (!oriented.isRecycled) oriented.recycle()
         }
-    }
-
-    private fun computeInSampleSize(
-        width: Int,
-        height: Int,
-        maxDimension: Int,
-    ): Int {
-        var inSampleSize = 1
-        while ((width / (inSampleSize * 2)) >= maxDimension &&
-            (height / (inSampleSize * 2)) >= maxDimension
-        ) {
-            inSampleSize *= 2
-        }
-        return inSampleSize
-    }
-
-    private fun readExifRotationDegrees(file: File): Int = try {
-        val orientation = ExifInterface(file.absolutePath).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL,
-        )
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-            else -> 0
-        }
-    } catch (_: Throwable) {
-        0
     }
 
     private companion object {

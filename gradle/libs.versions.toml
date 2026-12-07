@@ -17,6 +17,7 @@ haze = "2.2.0"
 coil = "3.6.3"
 mlkitDocumentScanner = "16.0.0"
 mlkitTextRecognition = "16.0.1"
+tesseract4android = "4.9.0"
 opencv = "5.1.0"
 pdfboxAndroid = "2.0.27.0"
 reorderable = "3.1.0"
@@ -44,6 +45,7 @@ haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
+tesseract4android = { group = "cz.adaptech.tesseract4android", name = "tesseract4android-openmp", version.ref = "tesseract4android" }
 opencv = { group = "org.opencv", name = "opencv", version.ref = "opencv" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }

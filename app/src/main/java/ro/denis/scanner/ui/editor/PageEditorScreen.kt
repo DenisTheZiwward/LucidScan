@@ -84,6 +84,7 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
@@ -111,6 +112,7 @@ fun PageEditorRoute(
     onBack: () -> Unit,
     onCrop: (documentId: Long, pageId: Long) -> Unit,
     onReorder: (Long) -> Unit,
+    onOpenOcrLanguages: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PageEditorViewModel = hiltViewModel(),
 ) {
@@ -291,8 +293,12 @@ fun PageEditorRoute(
         onExportPageSizeSelected = viewModel::onExportPageSizeSelected,
         onExportQualitySelected = viewModel::onExportQualitySelected,
         onToggleExportOcr = viewModel::onToggleExportOcr,
+        onExportOcrEngineSelected = viewModel::onExportOcrEngineSelected,
+        onToggleExportOcrLanguage = viewModel::onToggleExportOcrLanguage,
+        onOpenOcrLanguages = onOpenOcrLanguages,
         onSavePdfClick = ::requestSavePdf,
         onSharePdfClick = viewModel::onSharePdf,
+        onCancelExportClick = viewModel::onCancelExport,
         onDismissRename = viewModel::onDismissRename,
         onConfirmRename = viewModel::onConfirmRename,
         onDismissDeleteDocument = viewModel::onDismissDeleteDocument,
@@ -358,8 +364,12 @@ fun PageEditorScreen(
     onExportPageSizeSelected: (PdfPageSize) -> Unit,
     onExportQualitySelected: (PdfQuality) -> Unit,
     onToggleExportOcr: (Boolean) -> Unit,
+    onExportOcrEngineSelected: (OcrEngine) -> Unit,
+    onToggleExportOcrLanguage: (String) -> Unit,
+    onOpenOcrLanguages: () -> Unit,
     onSavePdfClick: () -> Unit,
     onSharePdfClick: () -> Unit,
+    onCancelExportClick: () -> Unit,
     onDismissRename: () -> Unit,
     onConfirmRename: (String) -> Unit,
     onDismissDeleteDocument: () -> Unit,
@@ -603,6 +613,10 @@ fun PageEditorScreen(
                 pageSize = uiState.exportPageSize,
                 quality = uiState.exportQuality,
                 enableOcr = uiState.exportEnableOcr,
+                ocrEngine = uiState.exportOcrEngine,
+                selectedOcrLanguages = uiState.exportSelectedOcrLanguages,
+                downloadedOcrLanguages = uiState.downloadedOcrLanguages,
+                hasOsdPack = uiState.hasOsdPack,
                 estimatedSizeBytes = uiState.estimatedPdfSizeBytes,
                 pageCount = uiState.pages.size,
                 isExporting = uiState.isExporting,
@@ -612,8 +626,12 @@ fun PageEditorScreen(
                 onPageSizeSelected = onExportPageSizeSelected,
                 onQualitySelected = onExportQualitySelected,
                 onToggleOcr = onToggleExportOcr,
+                onOcrEngineSelected = onExportOcrEngineSelected,
+                onToggleOcrLanguage = onToggleExportOcrLanguage,
+                onOpenOcrLanguages = onOpenOcrLanguages,
                 onSaveClick = onSavePdfClick,
                 onShareClick = onSharePdfClick,
+                onCancelExport = onCancelExportClick,
                 onDismissRequest = onDismissExport,
             )
 

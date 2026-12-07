@@ -21,6 +21,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -59,14 +63,18 @@ import ro.denis.scanner.ui.theme.ScannerColors
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
+    onOpenOcrLanguages: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val downloadedLanguageCount by viewModel.downloadedLanguageCount.collectAsStateWithLifecycle()
 
     SettingsScreen(
         settings = uiState,
+        downloadedOcrLanguageCount = downloadedLanguageCount,
         onBack = onBack,
+        onOpenOcrLanguages = onOpenOcrLanguages,
         onNameTemplateChanged = viewModel::onNameTemplateChanged,
         onDefaultFilterSelected = viewModel::onDefaultFilterSelected,
         onDefaultPageSizeSelected = viewModel::onDefaultPageSizeSelected,
@@ -77,13 +85,15 @@ fun SettingsRoute(
 
 /**
  * Liquid Glass settings screen configuring document naming template, default scan filter,
- * default PDF export size/quality, and app information.
+ * default PDF export size/quality, OCR language packs, and app information.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    downloadedOcrLanguageCount: Int,
     onBack: () -> Unit,
+    onOpenOcrLanguages: () -> Unit,
     onNameTemplateChanged: (String) -> Unit,
     onDefaultFilterSelected: (FilterType) -> Unit,
     onDefaultPageSizeSelected: (PdfPageSize) -> Unit,
@@ -229,6 +239,64 @@ fun SettingsScreen(
                             onOptionSelected = { index ->
                                 onDefaultQualitySelected(qualityOptions[index].first)
                             },
+                        )
+                    }
+                }
+
+                // OCR languages manager card
+                SettingsSectionCard(title = stringResource(R.string.settings_section_ocr)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(ScannerColors.GlassTint)
+                            .border(
+                                width = 1.dp,
+                                color = ScannerColors.GlassBorderSubtle,
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            .clickable(role = Role.Button, onClick = onOpenOcrLanguages)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Translate,
+                            contentDescription = null,
+                            tint = ScannerColors.ElectricCyan,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_ocr_languages_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (downloadedOcrLanguageCount == 0) {
+                                    stringResource(R.string.settings_ocr_languages_none)
+                                } else {
+                                    pluralStringResource(
+                                        R.plurals.ocr_downloaded_languages_count,
+                                        downloadedOcrLanguageCount,
+                                        downloadedOcrLanguageCount,
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (downloadedOcrLanguageCount > 0) {
+                                    ScannerColors.ElectricCyan
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }

@@ -8,4 +8,6 @@ data class AppSettings(
     val defaultFilter: FilterType = FilterType.ORIGINAL,
     val defaultQuality: PdfQuality = PdfQuality.MEDIUM,
     val defaultPageSize: PdfPageSize = PdfPageSize.ORIGINAL,
+    val ocrEngine: OcrEngine = OcrEngine.RAPID,
+    val selectedOcrLanguages: List<String> = emptyList(),
 )

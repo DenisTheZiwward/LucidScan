@@ -13,15 +13,20 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.state.RenderingMode
+import com.tom_roush.pdfbox.util.Matrix as PdfMatrix
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.model.PdfExportOptions
 import ro.denis.scanner.domain.model.PdfQuality
+import ro.denis.scanner.processing.ocr.OcrTextBlock
+import ro.denis.scanner.processing.ocr.OcrTextLine
 import ro.denis.scanner.processing.ocr.PageOcrEngine
+import ro.denis.scanner.processing.ocr.PageOcrResult
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -155,18 +160,36 @@ class PdfGeneratorImpl internal constructor(
 
             pages.forEachIndexed { index, page ->
                 coroutineContext.ensureActive()
-                val bitmap = prepareOrientedScaledBitmap(page, maxLongEdge)
-                val imgW = bitmap.width
-                val imgH = bitmap.height
-                val ocrResult: ro.denis.scanner.processing.ocr.PageOcrResult
+                val ocrTargetLongEdge = if (options.ocrEngine == OcrEngine.PRECISE) {
+                    max(maxLongEdge, PRECISE_OCR_MIN_LONG_EDGE_PX)
+                } else {
+                    maxLongEdge
+                }
+                val ocrBitmap = prepareOrientedScaledBitmap(page, ocrTargetLongEdge)
+                var embedBitmap: Bitmap? = null
+                val imgW: Int
+                val imgH: Int
+                val ocrResult: PageOcrResult
                 val jpegBytes: ByteArray
                 try {
-                    ocrResult = pageOcrEngine.recognizeBitmap(bitmap)
-                    jpegBytes = compressBitmapToJpeg(bitmap, jpegQuality, page.id)
+                    ocrResult = pageOcrEngine.recognizeBitmap(
+                        bitmap = ocrBitmap,
+                        engine = options.ocrEngine,
+                        languageCodes = options.ocrLanguages,
+                    )
+                    coroutineContext.ensureActive()
+                    embedBitmap = downscaleIfLargerThan(ocrBitmap, maxLongEdge)
+                    imgW = embedBitmap.width
+                    imgH = embedBitmap.height
+                    jpegBytes = compressBitmapToJpeg(embedBitmap, jpegQuality, page.id)
                 } finally {
-                    if (!bitmap.isRecycled) bitmap.recycle()
+                    if (embedBitmap != null && embedBitmap !== ocrBitmap && !embedBitmap.isRecycled) {
+                        embedBitmap.recycle()
+                    }
+                    if (!ocrBitmap.isRecycled) ocrBitmap.recycle()
                 }
 
+                coroutineContext.ensureActive()
                 onPageOcrText(page.id, ocrResult.fullText)
 
                 val layout = PdfLayoutCalculator.calculate(
@@ -191,42 +214,128 @@ class PdfGeneratorImpl internal constructor(
                         layout.drawHeight,
                     )
 
-                    if (ocrResult.lines.isNotEmpty()) {
-                        content.setRenderingMode(RenderingMode.NEITHER)
-                        ocrResult.lines.forEach { line ->
-                            val safeText = sanitizeForFont(line.text, font)
-                            if (safeText.isNotEmpty()) {
-                                val placement = SearchablePdfTextMapper.mapLine(
-                                    line = line,
-                                    imageWidthPx = ocrResult.imageWidthPx,
-                                    imageHeightPx = ocrResult.imageHeightPx,
-                                    layout = layout,
-                                )
-                                val naturalWidthPt =
-                                    font.getStringWidth(safeText) / 1000f * placement.fontSizePt
-                                val hScale = SearchablePdfTextMapper.computeHorizontalScalingPercent(
-                                    targetWidthPt = placement.boxWidthPt,
-                                    naturalWidthPt = naturalWidthPt,
-                                )
-                                content.beginText()
-                                content.setFont(font, placement.fontSizePt)
-                                content.setHorizontalScaling(hScale)
-                                content.newLineAtOffset(placement.xPt, placement.baselineYPt)
-                                content.showText(safeText)
-                                content.endText()
-                            }
-                        }
-                    }
+                    writeInvisibleOcrLayer(
+                        content = content,
+                        ocrResult = ocrResult,
+                        layout = layout,
+                        font = font,
+                    )
                 }
                 onProgress(index + 1, pages.size)
             }
 
+            coroutineContext.ensureActive()
             document.save(countingOut)
             countingOut.flush()
             return countingOut.bytesWritten
         } finally {
             document.close()
         }
+    }
+
+    private fun writeInvisibleOcrLayer(
+        content: PDPageContentStream,
+        ocrResult: PageOcrResult,
+        layout: PdfPageLayout,
+        font: PDType0Font,
+    ) {
+        val blocks: List<OcrTextBlock> = ocrResult.blocks.ifEmpty {
+            if (ocrResult.lines.isEmpty()) emptyList() else listOf(OcrTextBlock(ocrResult.lines))
+        }
+        if (blocks.isEmpty()) return
+
+        content.setRenderingMode(RenderingMode.NEITHER)
+        for (block in blocks) {
+            for (line in block.lines) {
+                writeInvisibleLine(
+                    content = content,
+                    line = line,
+                    imageWidthPx = ocrResult.imageWidthPx,
+                    imageHeightPx = ocrResult.imageHeightPx,
+                    layout = layout,
+                    font = font,
+                )
+            }
+        }
+    }
+
+    private fun writeInvisibleLine(
+        content: PDPageContentStream,
+        line: OcrTextLine,
+        imageWidthPx: Int,
+        imageHeightPx: Int,
+        layout: PdfPageLayout,
+        font: PDType0Font,
+    ) {
+        if (line.words.isEmpty()) {
+            val safeText = sanitizeForFont(line.text, font)
+            if (safeText.isEmpty()) return
+            val placement = SearchablePdfTextMapper.mapLine(
+                line = line,
+                imageWidthPx = imageWidthPx,
+                imageHeightPx = imageHeightPx,
+                layout = layout,
+            )
+            val naturalWidthPt = font.getStringWidth(safeText) / 1000f * placement.fontSizePt
+            val hScale = SearchablePdfTextMapper.computeHorizontalScalingPercent(
+                targetWidthPt = placement.boxWidthPt,
+                naturalWidthPt = naturalWidthPt,
+            )
+            content.beginText()
+            content.setFont(font, placement.fontSizePt)
+            content.setHorizontalScaling(hScale)
+            content.setTextMatrix(PdfMatrix.getTranslateInstance(placement.xPt, placement.baselineYPt))
+            content.showText(safeText)
+            content.endText()
+            return
+        }
+
+        val sanitizedWords = line.words.mapNotNull { word ->
+            val safe = sanitizeForFont(word.text, font)
+            if (safe.isEmpty()) null else word to safe
+        }
+        if (sanitizedWords.isEmpty()) return
+
+        content.beginText()
+        sanitizedWords.forEachIndexed { index, (word, safeWord) ->
+            val placement = SearchablePdfTextMapper.mapWord(
+                word = word,
+                imageWidthPx = imageWidthPx,
+                imageHeightPx = imageHeightPx,
+                layout = layout,
+            )
+            val naturalWidthPt = font.getStringWidth(safeWord) / 1000f * placement.fontSizePt
+            val hScale = SearchablePdfTextMapper.computeHorizontalScalingPercent(
+                targetWidthPt = placement.boxWidthPt,
+                naturalWidthPt = naturalWidthPt,
+            )
+            content.setFont(font, placement.fontSizePt)
+            content.setHorizontalScaling(hScale)
+            content.setTextMatrix(PdfMatrix.getTranslateInstance(placement.xPt, placement.baselineYPt))
+            content.showText(safeWord)
+
+            if (index < sanitizedWords.lastIndex) {
+                content.setFont(font, (placement.fontSizePt * 0.5f).coerceAtLeast(1f))
+                content.setHorizontalScaling(100f)
+                content.setTextMatrix(
+                    PdfMatrix.getTranslateInstance(
+                        placement.xPt + placement.boxWidthPt,
+                        placement.baselineYPt,
+                    ),
+                )
+                content.showText(" ")
+            }
+        }
+        content.endText()
+    }
+
+    private fun downscaleIfLargerThan(bitmap: Bitmap, maxLongEdge: Int): Bitmap {
+        val longSide = max(bitmap.width, bitmap.height)
+        if (longSide <= maxLongEdge) return bitmap
+        val ratio = maxLongEdge.toFloat() / longSide.toFloat()
+        val targetW = max(1, (bitmap.width * ratio).roundToInt())
+        val targetH = max(1, (bitmap.height * ratio).roundToInt())
+        return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
     }
 
     private fun prepareOrientedScaledBitmap(
@@ -398,6 +507,7 @@ class PdfGeneratorImpl internal constructor(
     }
 
     private companion object {
+        const val PRECISE_OCR_MIN_LONG_EDGE_PX = 2200
         const val EMBEDDED_UNICODE_FONT_ASSET =
             "com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf"
     }

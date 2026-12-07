@@ -10,6 +10,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,11 +29,15 @@ import kotlinx.coroutines.launch
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
+import ro.denis.scanner.domain.model.OcrLanguageCatalog
+import ro.denis.scanner.domain.model.OcrLanguageDownloadState
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.model.PdfExportOptions
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.repository.OcrLanguageRepository
 import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
 import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
@@ -78,6 +83,8 @@ private data class ExportUiStateSlice(
     val pageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val quality: PdfQuality = PdfQuality.MEDIUM,
     val enableOcr: Boolean = true,
+    val ocrEngine: OcrEngine = OcrEngine.RAPID,
+    val selectedOcrLanguages: List<String> = emptyList(),
     val estimatedSizeBytes: Long? = null,
     val isExporting: Boolean = false,
     val progressDone: Int = 0,
@@ -98,6 +105,7 @@ class PageEditorViewModel @Inject constructor(
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
     private val settingsRepository: SettingsRepository,
     private val pageOcrEngine: PageOcrEngine,
+    private val ocrLanguageRepository: OcrLanguageRepository,
 ) : ViewModel() {
 
     val documentId: Long = checkNotNull(
@@ -130,6 +138,7 @@ class PageEditorViewModel @Inject constructor(
         showDeleteDocumentSheet,
         filterState,
         exportState,
+        ocrLanguageRepository.states,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val document = values[0] as Document?
@@ -140,6 +149,21 @@ class PageEditorViewModel @Inject constructor(
         val deleteVisible = values[4] as Boolean
         val filters = values[5] as FilterUiStateSlice
         val export = values[6] as ExportUiStateSlice
+        @Suppress("UNCHECKED_CAST")
+        val ocrStates = values[7] as Map<String, OcrLanguageDownloadState>
+
+        val downloadedLanguages = OcrLanguageCatalog.recognitionLanguages.filter { language ->
+            ocrStates[language.code] is OcrLanguageDownloadState.Downloaded
+        }
+        val downloadedCodes = downloadedLanguages.map { it.code }.toSet()
+        val hasOsd = ocrStates[OcrLanguageCatalog.OSD_CODE] is OcrLanguageDownloadState.Downloaded
+        val effectiveSelectedLanguages = export.selectedOcrLanguages
+            .filter { it in downloadedCodes }
+            .ifEmpty {
+                val defaultCode = downloadedLanguages.firstOrNull { it.code == "ron" }?.code
+                    ?: downloadedLanguages.firstOrNull()?.code
+                listOfNotNull(defaultCode)
+            }
 
         PageEditorUiState(
             document = document,
@@ -161,6 +185,10 @@ class PageEditorViewModel @Inject constructor(
             exportPageSize = export.pageSize,
             exportQuality = export.quality,
             exportEnableOcr = export.enableOcr,
+            exportOcrEngine = export.ocrEngine,
+            exportSelectedOcrLanguages = effectiveSelectedLanguages,
+            downloadedOcrLanguages = downloadedLanguages,
+            hasOsdPack = hasOsd,
             estimatedPdfSizeBytes = export.estimatedSizeBytes,
             isExporting = export.isExporting,
             exportProgressDone = export.progressDone,
@@ -363,6 +391,7 @@ class PageEditorViewModel @Inject constructor(
     fun onOpenExport() {
         val current = uiState.value
         if (current.pages.isEmpty()) return
+        ocrLanguageRepository.refreshInstalled()
         val initialName = current.document?.name.orEmpty()
         exportState.value = exportState.value.copy(
             showSheet = true,
@@ -372,9 +401,13 @@ class PageEditorViewModel @Inject constructor(
         )
         viewModelScope.launch {
             val savedSettings = settingsRepository.settings.first()
+            val downloadedCodes = ocrLanguageRepository.getDownloadedRecognitionCodes().toSet()
+            val restoredLanguages = savedSettings.selectedOcrLanguages.filter { it in downloadedCodes }
             exportState.value = exportState.value.copy(
                 pageSize = savedSettings.defaultPageSize,
                 quality = savedSettings.defaultQuality,
+                ocrEngine = savedSettings.ocrEngine,
+                selectedOcrLanguages = restoredLanguages,
             )
             refreshEstimatedSize(current.pages, savedSettings.defaultQuality)
         }
@@ -412,6 +445,30 @@ class PageEditorViewModel @Inject constructor(
         refreshEstimatedSize(uiState.value.pages, exportState.value.quality, enabled)
     }
 
+    fun onExportOcrEngineSelected(engine: OcrEngine) {
+        if (exportState.value.ocrEngine == engine) return
+        exportState.value = exportState.value.copy(ocrEngine = engine)
+        viewModelScope.launch {
+            settingsRepository.updateOcrEngine(engine)
+        }
+    }
+
+    fun onToggleExportOcrLanguage(code: String) {
+        val current = uiState.value.exportSelectedOcrLanguages
+        val updatedSet = if (code in current) {
+            current.toMutableSet().apply { remove(code) }
+        } else {
+            current.toMutableSet().apply { add(code) }
+        }
+        val ordered = OcrLanguageCatalog.recognitionLanguages
+            .map { it.code }
+            .filter { it in updatedSet }
+        exportState.value = exportState.value.copy(selectedOcrLanguages = ordered)
+        viewModelScope.launch {
+            settingsRepository.updateSelectedOcrLanguages(ordered)
+        }
+    }
+
     fun onCopyPageText(page: Page) {
         if (isBusy.value) return
         val cached = page.ocrText?.trim()
@@ -424,9 +481,22 @@ class PageEditorViewModel @Inject constructor(
         viewModelScope.launch {
             isBusy.value = true
             try {
+                val savedSettings = settingsRepository.settings.first()
+                val downloaded = ocrLanguageRepository.getDownloadedRecognitionCodes()
+                val activeLanguages = savedSettings.selectedOcrLanguages
+                    .filter { it in downloaded }
+                    .ifEmpty { downloaded.take(1) }
+                val effectiveEngine =
+                    if (savedSettings.ocrEngine == OcrEngine.PRECISE && activeLanguages.isNotEmpty()) {
+                        OcrEngine.PRECISE
+                    } else {
+                        OcrEngine.RAPID
+                    }
                 val result = pageOcrEngine.recognizePage(
                     imageFile = File(page.displayPath),
                     extraRotationDegrees = page.rotation,
+                    engine = effectiveEngine,
+                    languageCodes = activeLanguages,
                 )
                 repository.updatePageOcrText(page.id, result.fullText)
                 isBusy.value = false
@@ -451,6 +521,18 @@ class PageEditorViewModel @Inject constructor(
         launchExport(share = true)
     }
 
+    fun onCancelExport() {
+        if (!exportState.value.isExporting) return
+        exportJob?.cancel()
+        exportJob = null
+        exportState.value = exportState.value.copy(
+            isExporting = false,
+            progressDone = 0,
+            progressTotal = 0,
+        )
+        _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_cancelled))
+    }
+
     fun onStoragePermissionDenied() {
         _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_permission_denied))
     }
@@ -472,8 +554,9 @@ class PageEditorViewModel @Inject constructor(
     }
 
     private fun launchExport(share: Boolean) {
+        val currentUi = uiState.value
         val currentExport = exportState.value
-        val pages = uiState.value.pages
+        val pages = currentUi.pages
         if (currentExport.isExporting || pages.isEmpty()) return
 
         val validationError = PdfFileNameValidator.validate(currentExport.fileName)
@@ -482,10 +565,20 @@ class PageEditorViewModel @Inject constructor(
             return
         }
 
+        val activeLanguages = currentUi.exportSelectedOcrLanguages
+        if (currentExport.enableOcr &&
+            currentExport.ocrEngine == OcrEngine.PRECISE &&
+            activeLanguages.isEmpty()
+        ) {
+            return
+        }
+
         val options = PdfExportOptions(
             pageSize = currentExport.pageSize,
             quality = currentExport.quality,
             enableOcr = currentExport.enableOcr,
+            ocrEngine = currentExport.ocrEngine,
+            ocrLanguages = activeLanguages,
         )
         exportJob?.cancel()
         exportJob = viewModelScope.launch {
@@ -500,57 +593,65 @@ class PageEditorViewModel @Inject constructor(
                     progressTotal = total,
                 )
             }
-            val result = if (share) {
-                exportDocumentPdfUseCase.sharePdf(
-                    documentId = documentId,
-                    pages = pages,
-                    rawName = currentExport.fileName,
-                    options = options,
-                    onProgress = progressCallback,
+            try {
+                val result = if (share) {
+                    exportDocumentPdfUseCase.sharePdf(
+                        documentId = documentId,
+                        pages = pages,
+                        rawName = currentExport.fileName,
+                        options = options,
+                        onProgress = progressCallback,
+                    )
+                } else {
+                    exportDocumentPdfUseCase.savePdf(
+                        documentId = documentId,
+                        pages = pages,
+                        rawName = currentExport.fileName,
+                        options = options,
+                        onProgress = progressCallback,
+                    )
+                }
+
+                result.fold(
+                    onSuccess = { exported ->
+                        exportState.value = exportState.value.copy(
+                            isExporting = false,
+                            showSheet = false,
+                            progressDone = 0,
+                            progressTotal = 0,
+                        )
+                        if (share) {
+                            _events.tryEmit(
+                                PageEditorEvent.SharePdf(
+                                    uri = exported.uri.toUri(),
+                                    displayFileName = exported.displayFileName,
+                                ),
+                            )
+                        } else {
+                            _events.tryEmit(
+                                PageEditorEvent.ShowFormattedMessage(
+                                    messageResId = R.string.export_saved_message,
+                                    formatArg = exported.displayFileName,
+                                ),
+                            )
+                        }
+                    },
+                    onFailure = {
+                        exportState.value = exportState.value.copy(
+                            isExporting = false,
+                            progressDone = 0,
+                            progressTotal = 0,
+                        )
+                        _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_error))
+                    },
                 )
-            } else {
-                exportDocumentPdfUseCase.savePdf(
-                    documentId = documentId,
-                    pages = pages,
-                    rawName = currentExport.fileName,
-                    options = options,
-                    onProgress = progressCallback,
+            } catch (_: CancellationException) {
+                exportState.value = exportState.value.copy(
+                    isExporting = false,
+                    progressDone = 0,
+                    progressTotal = 0,
                 )
             }
-
-            result.fold(
-                onSuccess = { exported ->
-                    exportState.value = exportState.value.copy(
-                        isExporting = false,
-                        showSheet = false,
-                        progressDone = 0,
-                        progressTotal = 0,
-                    )
-                    if (share) {
-                        _events.tryEmit(
-                            PageEditorEvent.SharePdf(
-                                uri = exported.uri.toUri(),
-                                displayFileName = exported.displayFileName,
-                            ),
-                        )
-                    } else {
-                        _events.tryEmit(
-                            PageEditorEvent.ShowFormattedMessage(
-                                messageResId = R.string.export_saved_message,
-                                formatArg = exported.displayFileName,
-                            ),
-                        )
-                    }
-                },
-                onFailure = {
-                    exportState.value = exportState.value.copy(
-                        isExporting = false,
-                        progressDone = 0,
-                        progressTotal = 0,
-                    )
-                    _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_error))
-                },
-            )
         }
     }
 

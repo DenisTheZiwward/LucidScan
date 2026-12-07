@@ -5,6 +5,7 @@ import org.junit.Test
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.processing.ocr.OcrBoundingBox
 import ro.denis.scanner.processing.ocr.OcrTextLine
+import ro.denis.scanner.processing.ocr.OcrWord
 
 class SearchablePdfTextMapperTest {
 
@@ -31,6 +32,26 @@ class SearchablePdfTextMapperTest {
         val boxHeight = 100f * scale
         assertEquals(expectedBottomY + boxHeight * 0.18f, placement.baselineYPt, 0.05f)
         assertEquals(boxHeight * 0.85f, placement.fontSizePt, 0.05f)
+    }
+
+    @Test
+    fun `maps individual word boxes for column-safe selection alignment`() {
+        val layout = PdfLayoutCalculator.calculate(PdfPageSize.ORIGINAL, 1000, 1400)
+        val leftColumnWord = OcrWord(
+            text = "Ingrediente",
+            boundingBox = OcrBoundingBox(left = 80f, top = 200f, right = 280f, bottom = 240f),
+        )
+        val rightColumnWord = OcrWord(
+            text = "Ingredients",
+            boundingBox = OcrBoundingBox(left = 540f, top = 200f, right = 740f, bottom = 240f),
+        )
+
+        val leftPlacement = SearchablePdfTextMapper.mapWord(leftColumnWord, 1000, 1400, layout)
+        val rightPlacement = SearchablePdfTextMapper.mapWord(rightColumnWord, 1000, 1400, layout)
+        val scale = layout.drawWidth / 1000f
+        assertEquals(80f * scale, leftPlacement.xPt, 0.05f)
+        assertEquals(540f * scale, rightPlacement.xPt, 0.05f)
+        assertEquals(leftPlacement.baselineYPt, rightPlacement.baselineYPt, 0.01f)
     }
 
     @Test

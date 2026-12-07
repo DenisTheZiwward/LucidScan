@@ -8,7 +8,7 @@ import ro.denis.scanner.processing.crop.OpenCvPageCropProcessor
 import ro.denis.scanner.processing.crop.PageCropProcessor
 import ro.denis.scanner.processing.filters.DocumentFilterEngine
 import ro.denis.scanner.processing.filters.PageFilterProcessor
-import ro.denis.scanner.processing.ocr.MlKitPageOcrEngine
+import ro.denis.scanner.processing.ocr.OcrEngineRouter
 import ro.denis.scanner.processing.ocr.PageOcrEngine
 import ro.denis.scanner.processing.pdf.PdfGenerator
 import ro.denis.scanner.processing.pdf.PdfGeneratorImpl
@@ -33,7 +33,7 @@ abstract class ProcessingModule {
     @Binds
     @Singleton
     abstract fun bindPageOcrEngine(
-        impl: MlKitPageOcrEngine,
+        impl: OcrEngineRouter,
     ): PageOcrEngine
 
     @Binds

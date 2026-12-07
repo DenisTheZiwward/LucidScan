@@ -21,6 +21,7 @@ import ro.denis.scanner.ui.crop.CropRoute
 import ro.denis.scanner.ui.editor.PageEditorRoute
 import ro.denis.scanner.ui.home.HomeRoute
 import ro.denis.scanner.ui.reorder.ReorderRoute
+import ro.denis.scanner.ui.settings.OcrLanguagesRoute
 import ro.denis.scanner.ui.settings.SettingsRoute
 
 /** Top-level navigation graph for Lucid Scan with smooth 120 Hz spring transitions. */
@@ -74,6 +75,12 @@ fun ScannerNavHost(
         composable(ScannerRoute.SETTINGS) {
             SettingsRoute(
                 onBack = { navController.navigateUp() },
+                onOpenOcrLanguages = { navController.navigate(ScannerRoute.OCR_LANGUAGES) },
+            )
+        }
+        composable(ScannerRoute.OCR_LANGUAGES) {
+            OcrLanguagesRoute(
+                onBack = { navController.navigateUp() },
             )
         }
         composable(
@@ -92,6 +99,7 @@ fun ScannerNavHost(
                 onReorder = { documentId ->
                     navController.navigate(ScannerRoute.reorder(documentId))
                 },
+                onOpenOcrLanguages = { navController.navigate(ScannerRoute.OCR_LANGUAGES) },
             )
         }
         composable(

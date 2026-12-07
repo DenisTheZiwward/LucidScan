@@ -4,6 +4,7 @@ package ro.denis.scanner.ui.navigation
 object ScannerRoute {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val OCR_LANGUAGES = "ocr_languages"
     const val COMPONENT_GALLERY = "component_gallery"
     const val PAGE_EDITOR_ARG_ID = "documentId"
     const val PAGE_EDITOR = "editor/{$PAGE_EDITOR_ARG_ID}"

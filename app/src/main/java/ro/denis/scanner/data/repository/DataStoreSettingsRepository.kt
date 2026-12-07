@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
+import ro.denis.scanner.domain.model.OcrLanguageCatalog
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.SettingsRepository
@@ -40,6 +42,8 @@ class DataStoreSettingsRepository @Inject constructor(
                 PdfQuality.MEDIUM,
             ),
             defaultPageSize = parsePageSizeOrDefault(prefs[KEY_DEFAULT_PAGE_SIZE]),
+            ocrEngine = parseEnumOrDefault(prefs[KEY_OCR_ENGINE], OcrEngine.RAPID),
+            selectedOcrLanguages = parseOcrLanguages(prefs[KEY_OCR_LANGUAGES]),
         )
     }
 
@@ -73,6 +77,32 @@ class DataStoreSettingsRepository @Inject constructor(
         }
     }
 
+    override suspend fun updateOcrEngine(engine: OcrEngine) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_OCR_ENGINE] = engine.name
+        }
+    }
+
+    override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) {
+        val sanitized = sanitizeLanguageCodes(languageCodes)
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_OCR_LANGUAGES] = sanitized.joinToString("+")
+        }
+    }
+
+    private fun parseOcrLanguages(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return sanitizeLanguageCodes(raw.split('+'))
+    }
+
+    private fun sanitizeLanguageCodes(codes: List<String>): List<String> {
+        val validRecognitionCodes = OcrLanguageCatalog.recognitionLanguages.map { it.code }.toSet()
+        val chosen = codes.map { it.trim() }.filter { it in validRecognitionCodes }.toSet()
+        return OcrLanguageCatalog.recognitionLanguages
+            .map { it.code }
+            .filter { it in chosen }
+    }
+
     private inline fun <reified T : Enum<T>> parseEnumOrDefault(
         raw: String?,
         fallback: T,
@@ -86,5 +116,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val KEY_DEFAULT_FILTER = stringPreferencesKey("default_filter")
         val KEY_DEFAULT_QUALITY = stringPreferencesKey("default_quality")
         val KEY_DEFAULT_PAGE_SIZE = stringPreferencesKey("default_page_size")
+        val KEY_OCR_ENGINE = stringPreferencesKey("ocr_engine")
+        val KEY_OCR_LANGUAGES = stringPreferencesKey("ocr_languages")
     }
 }

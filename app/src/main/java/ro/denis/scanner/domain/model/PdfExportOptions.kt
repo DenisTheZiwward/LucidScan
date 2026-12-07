@@ -22,6 +22,8 @@ data class PdfExportOptions(
     val pageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val quality: PdfQuality = PdfQuality.MEDIUM,
     val enableOcr: Boolean = false,
+    val ocrEngine: OcrEngine = OcrEngine.RAPID,
+    val ocrLanguages: List<String> = emptyList(),
 )
 
 /** Metadata returned after a PDF has been written to MediaStore or share cache. */

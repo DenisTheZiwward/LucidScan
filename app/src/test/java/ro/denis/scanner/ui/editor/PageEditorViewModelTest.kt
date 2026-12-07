@@ -3,12 +3,15 @@ package ro.denis.scanner.ui.editor
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -31,12 +34,16 @@ import ro.denis.scanner.data.storage.DocumentFileStore
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
+import ro.denis.scanner.domain.model.OcrLanguageCatalog
+import ro.denis.scanner.domain.model.OcrLanguageDownloadState
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.model.PdfExportOptions
 import ro.denis.scanner.domain.model.PdfExportResult
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.repository.OcrLanguageRepository
 import ro.denis.scanner.domain.repository.PdfExportDestination
 import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
@@ -67,6 +74,7 @@ class PageEditorViewModelTest {
     private lateinit var fakePdfGenerator: FakePdfGenerator
     private lateinit var fakeSettingsRepository: FakeSettingsRepository
     private lateinit var fakePageOcrEngine: FakePageOcrEngine
+    private lateinit var fakeOcrLanguageRepository: FakeOcrLanguageRepository
     private lateinit var viewModel: PageEditorViewModel
     private lateinit var page1Original: File
     private lateinit var page2Original: File
@@ -99,6 +107,7 @@ class PageEditorViewModelTest {
         fakePdfDestination = FakePdfExportDestination()
         fakeSettingsRepository = FakeSettingsRepository()
         fakePageOcrEngine = FakePageOcrEngine()
+        fakeOcrLanguageRepository = FakeOcrLanguageRepository()
         viewModel = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
@@ -117,6 +126,7 @@ class PageEditorViewModelTest {
             ),
             settingsRepository = fakeSettingsRepository,
             pageOcrEngine = fakePageOcrEngine,
+            ocrLanguageRepository = fakeOcrLanguageRepository,
         )
     }
 
@@ -387,11 +397,78 @@ class PageEditorViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `precise engine persists choices, blocks without downloads, and passes selected languages on export`() = runTest {
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onOpenExport()
+        advanceUntilIdle()
+
+        viewModel.onExportOcrEngineSelected(OcrEngine.PRECISE)
+        advanceUntilIdle()
+        assertEquals(OcrEngine.PRECISE, fakeSettingsRepository.settings.first().ocrEngine)
+
+        // With zero downloaded languages, PRECISE export does not run
+        viewModel.onSavePdf()
+        advanceUntilIdle()
+        assertTrue(fakePdfDestination.savedNames.isEmpty())
+
+        // Download ron and eng, toggle both, and export
+        fakeOcrLanguageRepository.markDownloaded("ron")
+        fakeOcrLanguageRepository.markDownloaded("eng")
+        advanceUntilIdle()
+        assertEquals(listOf("ron"), viewModel.uiState.value.exportSelectedOcrLanguages)
+
+        viewModel.onToggleExportOcrLanguage("eng")
+        advanceUntilIdle()
+        assertEquals(listOf("ron", "eng"), fakeSettingsRepository.settings.first().selectedOcrLanguages)
+
+        viewModel.onSavePdf()
+        advanceUntilIdle()
+
+        assertEquals(listOf("Contract.pdf"), fakePdfDestination.savedNames)
+        assertEquals(OcrEngine.PRECISE, fakePdfGenerator.lastOptions?.ocrEngine)
+        assertEquals(listOf("ron", "eng"), fakePdfGenerator.lastOptions?.ocrLanguages)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `cancel export aborts in-flight generation and resets state without error`() = runTest {
+        fakePdfGenerator.holdCompletion = CompletableDeferred()
+        val collectJob = launch { viewModel.uiState.collect {} }
+        val events = mutableListOf<PageEditorEvent>()
+        val eventJob = launch { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        viewModel.onOpenExport()
+        advanceUntilIdle()
+        viewModel.onSavePdf()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isExporting)
+
+        viewModel.onCancelExport()
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.isExporting)
+        assertTrue(events.any { it is PageEditorEvent.ShowMessage && it.messageResId == ro.denis.scanner.R.string.export_cancelled })
+        assertFalse(events.any { it is PageEditorEvent.ShowMessage && it.messageResId == ro.denis.scanner.R.string.export_error })
+
+        eventJob.cancel()
+        collectJob.cancel()
+    }
+
     private class FakePageOcrEngine : PageOcrEngine {
         var recognizeFileCalls = 0
         private val sampleText = "Bună dimineața, școală, țară, înot și gând!"
 
-        override suspend fun recognizeBitmap(bitmap: Bitmap): PageOcrResult = PageOcrResult(
+        override suspend fun recognizeBitmap(
+            bitmap: Bitmap,
+            engine: OcrEngine,
+            languageCodes: List<String>,
+        ): PageOcrResult = PageOcrResult(
             fullText = sampleText,
             lines = listOf(OcrTextLine(sampleText, OcrBoundingBox(0f, 0f, 100f, 20f))),
             imageWidthPx = 100,
@@ -401,6 +478,8 @@ class PageEditorViewModelTest {
         override suspend fun recognizePage(
             imageFile: File,
             extraRotationDegrees: Int,
+            engine: OcrEngine,
+            languageCodes: List<String>,
         ): PageOcrResult {
             recognizeFileCalls++
             return PageOcrResult(
@@ -410,6 +489,29 @@ class PageEditorViewModelTest {
                 imageHeightPx = 1400,
             )
         }
+    }
+
+    private class FakeOcrLanguageRepository : OcrLanguageRepository {
+        private val _states = MutableStateFlow<Map<String, OcrLanguageDownloadState>>(emptyMap())
+        override val states: StateFlow<Map<String, OcrLanguageDownloadState>> = _states
+
+        fun markDownloaded(code: String) {
+            _states.update { it + (code to OcrLanguageDownloadState.Downloaded(2_000_000L)) }
+        }
+
+        override fun refreshInstalled() = Unit
+        override suspend fun downloadLanguage(code: String): Result<Unit> = Result.success(Unit)
+        override fun cancelDownload(code: String) = Unit
+        override suspend fun deleteLanguage(code: String): Boolean = true
+        override fun isLanguageDownloaded(code: String): Boolean =
+            _states.value[code] is OcrLanguageDownloadState.Downloaded
+
+        override fun getDownloadedRecognitionCodes(): List<String> =
+            OcrLanguageCatalog.recognitionLanguages
+                .filter { isLanguageDownloaded(it.code) }
+                .map { it.code }
+
+        override fun getTessDataParentDir(): File = File(".")
     }
 
     private class FakeSettingsRepository : SettingsRepository {
@@ -431,10 +533,19 @@ class PageEditorViewModelTest {
         override suspend fun updateDefaultPageSize(pageSize: PdfPageSize) {
             state.value = state.value.copy(defaultPageSize = pageSize)
         }
+
+        override suspend fun updateOcrEngine(engine: OcrEngine) {
+            state.value = state.value.copy(ocrEngine = engine)
+        }
+
+        override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) {
+            state.value = state.value.copy(selectedOcrLanguages = languageCodes)
+        }
     }
 
     private class FakePdfGenerator : PdfGenerator {
         var lastOptions: PdfExportOptions? = null
+        var holdCompletion: CompletableDeferred<Unit>? = null
 
         override suspend fun estimateSizeBytes(
             pages: List<Page>,
@@ -454,6 +565,7 @@ class PageEditorViewModelTest {
             onPageOcrText: suspend (Long, String) -> Unit,
             onProgress: (Int, Int) -> Unit,
         ): Long {
+            holdCompletion?.await()
             lastOptions = options
             if (options.enableOcr) {
                 pages.forEach { page ->

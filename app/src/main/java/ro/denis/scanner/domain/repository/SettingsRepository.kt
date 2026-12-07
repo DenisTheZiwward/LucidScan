@@ -3,6 +3,7 @@ package ro.denis.scanner.domain.repository
 import kotlinx.coroutines.flow.Flow
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 
@@ -17,4 +18,8 @@ interface SettingsRepository {
     suspend fun updateDefaultQuality(quality: PdfQuality)
 
     suspend fun updateDefaultPageSize(pageSize: PdfPageSize)
+
+    suspend fun updateOcrEngine(engine: OcrEngine)
+
+    suspend fun updateSelectedOcrLanguages(languageCodes: List<String>)
 }

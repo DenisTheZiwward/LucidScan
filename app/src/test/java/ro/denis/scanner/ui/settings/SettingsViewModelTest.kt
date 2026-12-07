@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -16,22 +17,29 @@ import org.junit.Before
 import org.junit.Test
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
+import ro.denis.scanner.domain.model.OcrLanguageCatalog
+import ro.denis.scanner.domain.model.OcrLanguageDownloadState
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
+import ro.denis.scanner.domain.repository.OcrLanguageRepository
 import ro.denis.scanner.domain.repository.SettingsRepository
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var repository: FakeSettingsRepository
+    private lateinit var ocrLanguageRepository: FakeOcrLanguageRepository
     private lateinit var viewModel: SettingsViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         repository = FakeSettingsRepository()
-        viewModel = SettingsViewModel(repository)
+        ocrLanguageRepository = FakeOcrLanguageRepository()
+        viewModel = SettingsViewModel(repository, ocrLanguageRepository)
     }
 
     @After
@@ -82,5 +90,25 @@ class SettingsViewModelTest {
         override suspend fun updateDefaultPageSize(pageSize: PdfPageSize) {
             flow.value = flow.value.copy(defaultPageSize = pageSize)
         }
+
+        override suspend fun updateOcrEngine(engine: OcrEngine) {
+            flow.value = flow.value.copy(ocrEngine = engine)
+        }
+
+        override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) {
+            flow.value = flow.value.copy(selectedOcrLanguages = languageCodes)
+        }
+    }
+
+    private class FakeOcrLanguageRepository : OcrLanguageRepository {
+        private val _states = MutableStateFlow<Map<String, OcrLanguageDownloadState>>(emptyMap())
+        override val states: StateFlow<Map<String, OcrLanguageDownloadState>> = _states
+        override fun refreshInstalled() = Unit
+        override suspend fun downloadLanguage(code: String): Result<Unit> = Result.success(Unit)
+        override fun cancelDownload(code: String) = Unit
+        override suspend fun deleteLanguage(code: String): Boolean = true
+        override fun isLanguageDownloaded(code: String): Boolean = false
+        override fun getDownloadedRecognitionCodes(): List<String> = emptyList()
+        override fun getTessDataParentDir(): File = File(".")
     }
 }

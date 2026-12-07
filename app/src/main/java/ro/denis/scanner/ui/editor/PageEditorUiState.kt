@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.OcrEngine
+import ro.denis.scanner.domain.model.OcrLanguage
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
@@ -31,6 +33,10 @@ data class PageEditorUiState(
     val exportPageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val exportQuality: PdfQuality = PdfQuality.MEDIUM,
     val exportEnableOcr: Boolean = true,
+    val exportOcrEngine: OcrEngine = OcrEngine.RAPID,
+    val exportSelectedOcrLanguages: List<String> = emptyList(),
+    val downloadedOcrLanguages: List<OcrLanguage> = emptyList(),
+    val hasOsdPack: Boolean = false,
     val estimatedPdfSizeBytes: Long? = null,
     val isExporting: Boolean = false,
     val exportProgressDone: Int = 0,
