@@ -27,7 +27,8 @@ class ExportDocumentPdfUseCase @Inject constructor(
     suspend fun estimateSizeBytes(
         pages: List<Page>,
         quality: PdfQuality,
-    ): Long = pdfGenerator.estimateSizeBytes(pages, quality)
+        enableOcr: Boolean = false,
+    ): Long = pdfGenerator.estimateSizeBytes(pages, quality, enableOcr)
 
     suspend fun savePdf(
         documentId: Long,

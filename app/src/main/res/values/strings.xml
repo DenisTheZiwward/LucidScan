@@ -93,9 +93,9 @@
     <string name="export_name_error_illegal">Caractere nepermise: \\ / : * ? \" &lt; &gt; |</string>
     <string name="export_name_error_too_long">Numele fișierului este prea lung.</string>
     <string name="export_page_size_label">Dimensiune pagină</string>
+    <string name="export_size_original">Original</string>
     <string name="export_size_a4">A4</string>
     <string name="export_size_letter">Letter</string>
-    <string name="export_size_auto">Auto</string>
     <string name="export_quality_label">Calitate</string>
     <string name="export_quality_small">Mică</string>
     <string name="export_quality_medium">Medie</string>

@@ -10,6 +10,7 @@ interface PdfGenerator {
     suspend fun estimateSizeBytes(
         pages: List<Page>,
         quality: PdfQuality,
+        enableOcr: Boolean = false,
     ): Long
 
     suspend fun generatePdf(

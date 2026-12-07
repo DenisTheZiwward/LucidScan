@@ -75,7 +75,7 @@ private data class ExportUiStateSlice(
     val showSheet: Boolean = false,
     val fileName: String = "",
     val fileNameError: FileNameValidationError? = null,
-    val pageSize: PdfPageSize = PdfPageSize.A4,
+    val pageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val quality: PdfQuality = PdfQuality.MEDIUM,
     val enableOcr: Boolean = true,
     val estimatedSizeBytes: Long? = null,
@@ -407,7 +407,9 @@ class PageEditorViewModel @Inject constructor(
     }
 
     fun onToggleExportOcr(enabled: Boolean) {
+        if (exportState.value.enableOcr == enabled) return
         exportState.value = exportState.value.copy(enableOcr = enabled)
+        refreshEstimatedSize(uiState.value.pages, exportState.value.quality, enabled)
     }
 
     fun onCopyPageText(page: Page) {
@@ -456,6 +458,7 @@ class PageEditorViewModel @Inject constructor(
     private fun refreshEstimatedSize(
         pages: List<Page>,
         quality: PdfQuality,
+        enableOcr: Boolean = exportState.value.enableOcr,
     ) {
         estimateJob?.cancel()
         if (pages.isEmpty()) {
@@ -463,7 +466,7 @@ class PageEditorViewModel @Inject constructor(
             return
         }
         estimateJob = viewModelScope.launch {
-            val estimate = exportDocumentPdfUseCase.estimateSizeBytes(pages, quality)
+            val estimate = exportDocumentPdfUseCase.estimateSizeBytes(pages, quality, enableOcr)
             exportState.value = exportState.value.copy(estimatedSizeBytes = estimate)
         }
     }

@@ -28,7 +28,7 @@ data class PageEditorUiState(
     val showExportSheet: Boolean = false,
     val exportFileName: String = "",
     val exportFileNameError: FileNameValidationError? = null,
-    val exportPageSize: PdfPageSize = PdfPageSize.A4,
+    val exportPageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val exportQuality: PdfQuality = PdfQuality.MEDIUM,
     val exportEnableOcr: Boolean = true,
     val estimatedPdfSizeBytes: Long? = null,

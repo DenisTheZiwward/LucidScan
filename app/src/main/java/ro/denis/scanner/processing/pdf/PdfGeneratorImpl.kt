@@ -56,6 +56,7 @@ class PdfGeneratorImpl internal constructor(
     override suspend fun estimateSizeBytes(
         pages: List<Page>,
         quality: PdfQuality,
+        enableOcr: Boolean,
     ): Long = withContext(defaultDispatcher) {
         if (pages.isEmpty()) return@withContext 0L
         val inputs = pages.mapNotNull { page ->
@@ -77,7 +78,7 @@ class PdfGeneratorImpl internal constructor(
                 filter = page.filter,
             )
         }
-        PdfSizeEstimator.estimateBytes(inputs, quality)
+        PdfSizeEstimator.estimateBytes(inputs, quality, enableOcr)
     }
 
     override suspend fun generatePdf(

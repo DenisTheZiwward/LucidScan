@@ -7,5 +7,5 @@ data class AppSettings(
     val nameTemplate: String = DocumentNameFormatter.DEFAULT_TEMPLATE,
     val defaultFilter: FilterType = FilterType.ORIGINAL,
     val defaultQuality: PdfQuality = PdfQuality.MEDIUM,
-    val defaultPageSize: PdfPageSize = PdfPageSize.A4,
+    val defaultPageSize: PdfPageSize = PdfPageSize.ORIGINAL,
 )

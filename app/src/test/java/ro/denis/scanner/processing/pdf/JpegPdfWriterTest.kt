@@ -69,7 +69,7 @@ class JpegPdfWriterTest {
         val out = ByteArrayOutputStream()
         val writer = JpegPdfWriter(out)
         val grayJpeg = minimalJpeg(components = 1)
-        val layout = PdfLayoutCalculator.calculate(PdfPageSize.AUTO, 800, 1000)
+        val layout = PdfLayoutCalculator.calculate(PdfPageSize.ORIGINAL, 800, 1000)
 
         writer.addJpegPage(grayJpeg, 800, 1000, layout)
         writer.finish()

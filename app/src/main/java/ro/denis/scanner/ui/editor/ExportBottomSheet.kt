@@ -68,9 +68,9 @@ fun ExportBottomSheet(
     val scrollState = rememberScrollState()
 
     val pageSizeOptions = listOf(
+        PdfPageSize.ORIGINAL to stringResource(R.string.export_size_original),
         PdfPageSize.A4 to stringResource(R.string.export_size_a4),
         PdfPageSize.LETTER to stringResource(R.string.export_size_letter),
-        PdfPageSize.AUTO to stringResource(R.string.export_size_auto),
     )
     val qualityOptions = listOf(
         PdfQuality.SMALL to stringResource(R.string.export_quality_small),

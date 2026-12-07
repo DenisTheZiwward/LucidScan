@@ -13,14 +13,18 @@ data class PdfPageLayout(
     val drawHeight: Float,
 )
 
-/** Computes A4, US Letter, and aspect-matched Auto page boxes in PDF points. */
+/**
+ * Computes Original (exact 200 DPI physical image dimensions, zero margins), A4, and US Letter
+ * page boxes in PDF points (`72 pt = 1 inch`).
+ */
 object PdfLayoutCalculator {
     const val A4_WIDTH_PT = 595f
     const val A4_HEIGHT_PT = 842f
     const val LETTER_WIDTH_PT = 612f
     const val LETTER_HEIGHT_PT = 792f
     const val STANDARD_MARGIN_PT = 18f
-    const val AUTO_LONG_EDGE_PT = 842f
+    const val ORIGINAL_DPI = 200f
+    const val PDF_POINTS_PER_INCH = 72f
 
     fun calculate(
         pageSize: PdfPageSize,
@@ -31,6 +35,20 @@ object PdfLayoutCalculator {
         val imgH = max(1, imageHeightPx).toFloat()
 
         return when (pageSize) {
+            PdfPageSize.ORIGINAL -> {
+                val pointsPerPixel = PDF_POINTS_PER_INCH / ORIGINAL_DPI
+                val pageW = (imgW * pointsPerPixel).coerceAtLeast(1f)
+                val pageH = (imgH * pointsPerPixel).coerceAtLeast(1f)
+                PdfPageLayout(
+                    pageWidthPt = pageW,
+                    pageHeightPt = pageH,
+                    drawX = 0f,
+                    drawY = 0f,
+                    drawWidth = pageW,
+                    drawHeight = pageH,
+                )
+            }
+
             PdfPageSize.A4 -> fitCentered(
                 pageWidthPt = A4_WIDTH_PT,
                 pageHeightPt = A4_HEIGHT_PT,
@@ -46,22 +64,6 @@ object PdfLayoutCalculator {
                 imgWidth = imgW,
                 imgHeight = imgH,
             )
-
-            PdfPageSize.AUTO -> {
-                val (pageW, pageH) = if (imgW >= imgH) {
-                    AUTO_LONG_EDGE_PT to (AUTO_LONG_EDGE_PT * (imgH / imgW))
-                } else {
-                    (AUTO_LONG_EDGE_PT * (imgW / imgH)) to AUTO_LONG_EDGE_PT
-                }
-                PdfPageLayout(
-                    pageWidthPt = pageW,
-                    pageHeightPt = pageH,
-                    drawX = 0f,
-                    drawY = 0f,
-                    drawWidth = pageW,
-                    drawHeight = pageH,
-                )
-            }
         }
     }
 

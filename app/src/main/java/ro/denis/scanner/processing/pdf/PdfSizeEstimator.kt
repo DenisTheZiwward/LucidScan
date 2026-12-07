@@ -20,16 +20,20 @@ data class PageEstimateInput(
  */
 object PdfSizeEstimator {
     private const val PDF_HEADER_OVERHEAD_BYTES = 1_024L
+    private const val OCR_SUBSET_FONT_OVERHEAD_BYTES = 24_576L
+    private const val OCR_PER_PAGE_TEXT_BYTES = 1_024L
     private const val PER_PAGE_OVERHEAD_BYTES = 2_048L
     private const val MIN_PAGE_BYTES = 8_192L
 
     fun estimateBytes(
         pages: List<PageEstimateInput>,
         quality: PdfQuality,
+        enableOcr: Boolean = false,
     ): Long {
         if (pages.isEmpty()) return 0L
 
-        var total = PDF_HEADER_OVERHEAD_BYTES
+        var total = PDF_HEADER_OVERHEAD_BYTES +
+            if (enableOcr) OCR_SUBSET_FONT_OVERHEAD_BYTES else 0L
         val baseBpp = when (quality) {
             PdfQuality.SMALL -> 0.115
             PdfQuality.MEDIUM -> 0.170
@@ -73,7 +77,8 @@ object PdfSizeEstimator {
             } else {
                 bppEstimate.coerceAtLeast(MIN_PAGE_BYTES)
             }
-            total += pageBytes + PER_PAGE_OVERHEAD_BYTES
+            total += pageBytes + PER_PAGE_OVERHEAD_BYTES +
+                if (enableOcr) OCR_PER_PAGE_TEXT_BYTES else 0L
         }
         return total
     }

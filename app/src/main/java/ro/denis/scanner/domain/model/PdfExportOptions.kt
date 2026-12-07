@@ -2,9 +2,9 @@ package ro.denis.scanner.domain.model
 
 /** Supported output page dimensions for exported PDF files. */
 enum class PdfPageSize {
+    ORIGINAL,
     A4,
     LETTER,
-    AUTO,
 }
 
 /** Compression presets mapping to max long-edge resolution and JPEG encoding quality. */
@@ -19,7 +19,7 @@ enum class PdfQuality(
 
 /** User-chosen options for exporting a document to PDF. */
 data class PdfExportOptions(
-    val pageSize: PdfPageSize = PdfPageSize.A4,
+    val pageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val quality: PdfQuality = PdfQuality.MEDIUM,
     val enableOcr: Boolean = false,
 )

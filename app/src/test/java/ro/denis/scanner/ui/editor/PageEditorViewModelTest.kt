@@ -267,15 +267,19 @@ class PageEditorViewModelTest {
         assertTrue(viewModel.uiState.value.showExportSheet)
         assertEquals("Contract", viewModel.uiState.value.exportFileName)
         assertNull(viewModel.uiState.value.exportFileNameError)
-        assertEquals(PdfPageSize.A4, viewModel.uiState.value.exportPageSize)
+        assertEquals(PdfPageSize.ORIGINAL, viewModel.uiState.value.exportPageSize)
         assertEquals(PdfQuality.MEDIUM, viewModel.uiState.value.exportQuality)
-        assertEquals(1_500_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
+        assertEquals(1_525_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
 
         viewModel.onExportFileNameChanged("Bad/Name")
         advanceUntilIdle()
         assertEquals(FileNameValidationError.ILLEGAL_CHARS, viewModel.uiState.value.exportFileNameError)
 
         viewModel.onExportQualitySelected(PdfQuality.LARGE)
+        advanceUntilIdle()
+        assertEquals(2_825_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
+
+        viewModel.onToggleExportOcr(false)
         advanceUntilIdle()
         assertEquals(2_800_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
 
@@ -312,7 +316,7 @@ class PageEditorViewModelTest {
 
     @Test
     fun `open export uses page size and quality defaults from SettingsRepository`() = runTest {
-        fakeSettingsRepository.updateDefaultPageSize(PdfPageSize.AUTO)
+        fakeSettingsRepository.updateDefaultPageSize(PdfPageSize.A4)
         fakeSettingsRepository.updateDefaultQuality(PdfQuality.SMALL)
 
         val collectJob = launch { viewModel.uiState.collect {} }
@@ -321,9 +325,9 @@ class PageEditorViewModelTest {
         viewModel.onOpenExport()
         advanceUntilIdle()
 
-        assertEquals(PdfPageSize.AUTO, viewModel.uiState.value.exportPageSize)
+        assertEquals(PdfPageSize.A4, viewModel.uiState.value.exportPageSize)
         assertEquals(PdfQuality.SMALL, viewModel.uiState.value.exportQuality)
-        assertEquals(800_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
+        assertEquals(825_000L, viewModel.uiState.value.estimatedPdfSizeBytes)
 
         collectJob.cancel()
     }
@@ -432,12 +436,16 @@ class PageEditorViewModelTest {
     private class FakePdfGenerator : PdfGenerator {
         var lastOptions: PdfExportOptions? = null
 
-        override suspend fun estimateSizeBytes(pages: List<Page>, quality: PdfQuality): Long =
+        override suspend fun estimateSizeBytes(
+            pages: List<Page>,
+            quality: PdfQuality,
+            enableOcr: Boolean,
+        ): Long =
             when (quality) {
                 PdfQuality.SMALL -> 800_000L
                 PdfQuality.MEDIUM -> 1_500_000L
                 PdfQuality.LARGE -> 2_800_000L
-            }
+            } + if (enableOcr) 25_000L else 0L
 
         override suspend fun generatePdf(
             pages: List<Page>,

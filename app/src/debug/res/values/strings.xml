@@ -40,9 +40,9 @@
     <string name="gallery_filename_suffix">.pdf</string>
 
     <string name="gallery_section_segments">Control segmentat</string>
+    <string name="gallery_seg_original">Original</string>
     <string name="gallery_seg_a4">A4</string>
     <string name="gallery_seg_letter">Letter</string>
-    <string name="gallery_seg_auto">Auto</string>
     <string name="gallery_quality_small">Mică</string>
     <string name="gallery_quality_medium">Medie</string>
     <string name="gallery_quality_large">Mare</string>

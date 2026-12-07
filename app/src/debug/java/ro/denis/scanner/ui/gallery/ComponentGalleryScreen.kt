@@ -321,9 +321,9 @@ fun ComponentGalleryScreen(
                 // GlassSegmentedControl
                 item {
                     val pageSizes = listOf(
+                        stringResource(R.string.gallery_seg_original),
                         stringResource(R.string.gallery_seg_a4),
                         stringResource(R.string.gallery_seg_letter),
-                        stringResource(R.string.gallery_seg_auto),
                     )
                     val qualities = listOf(
                         stringResource(R.string.gallery_quality_small),
@@ -491,9 +491,9 @@ fun ComponentGalleryScreen(
 
             // In-window GlassBottomSheet overlay blurring the gallery behind it
             val sheetPageSizes = listOf(
+                stringResource(R.string.gallery_seg_original),
                 stringResource(R.string.gallery_seg_a4),
                 stringResource(R.string.gallery_seg_letter),
-                stringResource(R.string.gallery_seg_auto),
             )
             GlassBottomSheet(
                 visible = sheetVisible,

@@ -46,16 +46,18 @@ class SettingsViewModelTest {
 
         assertEquals(AppSettings(), viewModel.uiState.value)
 
+        assertEquals(PdfPageSize.ORIGINAL, viewModel.uiState.value.defaultPageSize)
+
         viewModel.onNameTemplateChanged("Lucid_yyyy-MM-dd_HHmm")
         viewModel.onDefaultFilterSelected(FilterType.ENHANCED)
-        viewModel.onDefaultPageSizeSelected(PdfPageSize.AUTO)
+        viewModel.onDefaultPageSizeSelected(PdfPageSize.LETTER)
         viewModel.onDefaultQualitySelected(PdfQuality.LARGE)
         advanceUntilIdle()
 
         val updated = viewModel.uiState.value
         assertEquals("Lucid_yyyy-MM-dd_HHmm", updated.nameTemplate)
         assertEquals(FilterType.ENHANCED, updated.defaultFilter)
-        assertEquals(PdfPageSize.AUTO, updated.defaultPageSize)
+        assertEquals(PdfPageSize.LETTER, updated.defaultPageSize)
         assertEquals(PdfQuality.LARGE, updated.defaultQuality)
 
         collectJob.cancel()

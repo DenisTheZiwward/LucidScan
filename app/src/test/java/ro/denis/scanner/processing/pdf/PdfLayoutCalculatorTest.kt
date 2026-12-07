@@ -7,6 +7,22 @@ import ro.denis.scanner.domain.model.PdfPageSize
 class PdfLayoutCalculatorTest {
 
     @Test
+    fun `Original matches image aspect ratio at 200 DPI with zero margins`() {
+        // Narrow receipt scan: 600 x 2000 px at 200 DPI -> (600 * 72 / 200) x (2000 * 72 / 200) = 216 x 720 pt
+        val narrow = PdfLayoutCalculator.calculate(PdfPageSize.ORIGINAL, 600, 2000)
+        assertEquals(216f, narrow.pageWidthPt, 0.01f)
+        assertEquals(720f, narrow.pageHeightPt, 0.01f)
+        assertEquals(0f, narrow.drawX, 0.01f)
+        assertEquals(0f, narrow.drawY, 0.01f)
+        assertEquals(216f, narrow.drawWidth, 0.01f)
+        assertEquals(720f, narrow.drawHeight, 0.01f)
+
+        val landscape = PdfLayoutCalculator.calculate(PdfPageSize.ORIGINAL, 2000, 1000)
+        assertEquals(720f, landscape.pageWidthPt, 0.01f)
+        assertEquals(360f, landscape.pageHeightPt, 0.01f)
+    }
+
+    @Test
     fun `A4 centers image proportionally within 18pt margins`() {
         val portrait = PdfLayoutCalculator.calculate(PdfPageSize.A4, 1500, 2000)
         assertEquals(PdfLayoutCalculator.A4_WIDTH_PT, portrait.pageWidthPt, 0.01f)
@@ -27,20 +43,5 @@ class PdfLayoutCalculatorTest {
         assertEquals(792f, layout.pageHeightPt, 0.01f)
         assertEquals(layout.drawY, 18f, 0.05f)
         assertEquals(1200f / 1600f, layout.drawWidth / layout.drawHeight, 0.01f)
-    }
-
-    @Test
-    fun `Auto matches image aspect ratio with zero margins`() {
-        val portrait = PdfLayoutCalculator.calculate(PdfPageSize.AUTO, 1200, 2400)
-        assertEquals(421f, portrait.pageWidthPt, 0.05f)
-        assertEquals(842f, portrait.pageHeightPt, 0.05f)
-        assertEquals(0f, portrait.drawX, 0.01f)
-        assertEquals(0f, portrait.drawY, 0.01f)
-        assertEquals(421f, portrait.drawWidth, 0.05f)
-        assertEquals(842f, portrait.drawHeight, 0.05f)
-
-        val landscape = PdfLayoutCalculator.calculate(PdfPageSize.AUTO, 2400, 1200)
-        assertEquals(842f, landscape.pageWidthPt, 0.05f)
-        assertEquals(421f, landscape.pageHeightPt, 0.05f)
     }
 }

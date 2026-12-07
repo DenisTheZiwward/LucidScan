@@ -39,11 +39,14 @@ class DataStoreSettingsRepository @Inject constructor(
                 prefs[KEY_DEFAULT_QUALITY],
                 PdfQuality.MEDIUM,
             ),
-            defaultPageSize = parseEnumOrDefault(
-                prefs[KEY_DEFAULT_PAGE_SIZE],
-                PdfPageSize.A4,
-            ),
+            defaultPageSize = parsePageSizeOrDefault(prefs[KEY_DEFAULT_PAGE_SIZE]),
         )
+    }
+
+    private fun parsePageSizeOrDefault(raw: String?): PdfPageSize = when (raw) {
+        null, "" -> PdfPageSize.ORIGINAL
+        "AUTO" -> PdfPageSize.ORIGINAL
+        else -> parseEnumOrDefault(raw, PdfPageSize.ORIGINAL)
     }
 
     override suspend fun updateNameTemplate(template: String) {
