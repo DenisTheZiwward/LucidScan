@@ -15,7 +15,7 @@ import ro.denis.scanner.data.local.entity.PageEntity
         DocumentEntity::class,
         PageEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class ScannerDatabase : RoomDatabase() {
@@ -45,6 +45,12 @@ abstract class ScannerDatabase : RoomDatabase() {
                         "SELECT DISTINCT documentId FROM pages WHERE originalPath LIKE '%seed_page_%'" +
                         ")",
                 )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pages ADD COLUMN sourceDpi REAL")
             }
         }
     }

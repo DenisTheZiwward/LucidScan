@@ -507,6 +507,10 @@ class PageEditorViewModelTest {
         override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) {
             state.value = state.value.copy(selectedOcrLanguages = languageCodes)
         }
+
+        override suspend fun updatePdfImportMode(mode: ro.denis.scanner.domain.model.PdfImportMode) {
+            state.value = state.value.copy(pdfImportMode = mode)
+        }
     }
 
     private class FakePdfGenerator : PdfGenerator {
@@ -626,10 +630,11 @@ class PageEditorViewModelTest {
             filter: FilterType,
             rotation: Int,
             updatedAt: Long,
+            sourceDpi: Float?,
         ): Long {
             val id = nextPageId++
             val pos = position ?: pages.value.count { it.documentId == documentId }
-            pages.value = pages.value + Page(id, documentId, pos, originalPath, null, filter, rotation)
+            pages.value = pages.value + Page(id, documentId, pos, originalPath, null, filter, rotation, sourceDpi = sourceDpi)
             return id
         }
 

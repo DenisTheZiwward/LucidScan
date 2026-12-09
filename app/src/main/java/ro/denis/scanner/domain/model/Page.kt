@@ -15,6 +15,7 @@ data class Page(
     val ocrText: String? = null,
     val croppedPath: String? = null,
     val filterIntensity: Int = DEFAULT_FILTER_INTENSITY,
+    val sourceDpi: Float? = null,
 ) {
     /** Editable base image preserving original capture in [originalPath]: cropped copy if present. */
     val editableSourcePath: String

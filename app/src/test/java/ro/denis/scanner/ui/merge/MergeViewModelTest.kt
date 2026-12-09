@@ -82,6 +82,11 @@ class MergeViewModelTest {
             repository = repository,
             thumbnailLoader = thumbnailLoader,
             mergeDocumentsPdfUseCase = mergeUseCase,
+            convertPdfToEditableUseCase = ro.denis.scanner.domain.usecase.ConvertPdfToEditableUseCase(
+                ContextWrapper(null),
+                repository,
+                fileStore,
+            ),
         )
     }
 
@@ -231,7 +236,7 @@ class MergeViewModelTest {
         override suspend fun getStoredPageCount(documentId: Long): Int = 0
         override suspend fun renameDocument(documentId: Long, newName: String) = Unit
         override suspend fun deleteDocument(documentId: Long) = Unit
-        override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long): Long = 0L
+        override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long, sourceDpi: Float?): Long = 0L
         override suspend fun updatePage(page: Page) = Unit
         override suspend fun rotatePageClockwise(pageId: Long): Page? = null
         override suspend fun replacePageOriginal(pageId: Long, newOriginalPath: String): Page? = null

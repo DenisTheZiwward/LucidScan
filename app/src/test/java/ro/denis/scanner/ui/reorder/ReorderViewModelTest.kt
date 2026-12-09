@@ -194,6 +194,7 @@ class ReorderViewModelTest {
             filter: FilterType,
             rotation: Int,
             updatedAt: Long,
+            sourceDpi: Float?,
         ): Long = 0L
 
         override suspend fun updatePage(page: Page) = Unit

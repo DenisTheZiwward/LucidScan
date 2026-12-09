@@ -10,4 +10,5 @@ data class AppSettings(
     val defaultPageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val ocrEngine: OcrEngine = OcrEngine.RAPID,
     val selectedOcrLanguages: List<String> = emptyList(),
+    val pdfImportMode: PdfImportMode = PdfImportMode.ASK,
 )

@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.OcrEngine
+import ro.denis.scanner.domain.model.PdfImportMode
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 
@@ -22,4 +23,6 @@ interface SettingsRepository {
     suspend fun updateOcrEngine(engine: OcrEngine)
 
     suspend fun updateSelectedOcrLanguages(languageCodes: List<String>)
+
+    suspend fun updatePdfImportMode(mode: PdfImportMode)
 }

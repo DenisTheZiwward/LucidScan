@@ -47,6 +47,7 @@ import ro.denis.scanner.BuildConfig
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.domain.model.PdfImportMode
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.usecase.DocumentNameFormatter
@@ -79,6 +80,7 @@ fun SettingsRoute(
         onDefaultFilterSelected = viewModel::onDefaultFilterSelected,
         onDefaultPageSizeSelected = viewModel::onDefaultPageSizeSelected,
         onDefaultQualitySelected = viewModel::onDefaultQualitySelected,
+        onPdfImportModeSelected = viewModel::onPdfImportModeSelected,
         modifier = modifier,
     )
 }
@@ -98,6 +100,7 @@ fun SettingsScreen(
     onDefaultFilterSelected: (FilterType) -> Unit,
     onDefaultPageSizeSelected: (PdfPageSize) -> Unit,
     onDefaultQualitySelected: (PdfQuality) -> Unit,
+    onPdfImportModeSelected: (PdfImportMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -110,6 +113,11 @@ fun SettingsScreen(
         PdfPageSize.ORIGINAL to stringResource(R.string.export_size_original),
         PdfPageSize.A4 to stringResource(R.string.export_size_a4),
         PdfPageSize.LETTER to stringResource(R.string.export_size_letter),
+    )
+    val importModeOptions = listOf(
+        PdfImportMode.ASK to stringResource(R.string.settings_pdf_import_ask),
+        PdfImportMode.EDITABLE to stringResource(R.string.settings_pdf_import_editable),
+        PdfImportMode.ORIGINAL_PDF to stringResource(R.string.settings_pdf_import_original),
     )
     val qualityOptions = listOf(
         PdfQuality.SMALL to stringResource(R.string.export_quality_small),
@@ -238,6 +246,26 @@ fun SettingsScreen(
                             }.coerceAtLeast(0),
                             onOptionSelected = { index ->
                                 onDefaultQualitySelected(qualityOptions[index].first)
+                            },
+                        )
+                    }
+                }
+
+                // Import defaults card
+                SettingsSectionCard(title = stringResource(R.string.settings_section_import)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_pdf_import_mode_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        GlassSegmentedControl(
+                            options = importModeOptions.map { it.second },
+                            selectedIndex = importModeOptions.indexOfFirst {
+                                it.first == settings.pdfImportMode
+                            }.coerceAtLeast(0),
+                            onOptionSelected = { index ->
+                                onPdfImportModeSelected(importModeOptions[index].first)
                             },
                         )
                     }

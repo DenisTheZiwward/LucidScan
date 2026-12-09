@@ -115,22 +115,24 @@ class PdfGeneratorImpl internal constructor(
         pages.forEachIndexed { index, page ->
             coroutineContext.ensureActive()
             val prepared = prepareOrientedScaledBitmap(page, maxLongEdge)
+            val bitmap = prepared.bitmap
             try {
-                val jpegBytes = compressBitmapToJpeg(prepared, jpegQuality, page.id)
+                val jpegBytes = compressBitmapToJpeg(bitmap, jpegQuality, page.id)
                 val layout = PdfLayoutCalculator.calculate(
                     pageSize = options.pageSize,
-                    imageWidthPx = prepared.width,
-                    imageHeightPx = prepared.height,
+                    imageWidthPx = bitmap.width,
+                    imageHeightPx = bitmap.height,
+                    sourceDpi = prepared.effectiveDpi,
                 )
                 writer.addJpegPage(
                     jpegBytes = jpegBytes,
-                    imageWidthPx = prepared.width,
-                    imageHeightPx = prepared.height,
+                    imageWidthPx = bitmap.width,
+                    imageHeightPx = bitmap.height,
                     layout = layout,
                 )
                 onProgress(index + 1, pages.size)
             } finally {
-                if (!prepared.isRecycled) prepared.recycle()
+                if (!bitmap.isRecycled) bitmap.recycle()
             }
         }
         return writer.finish()
@@ -165,10 +167,12 @@ class PdfGeneratorImpl internal constructor(
                 } else {
                     maxLongEdge
                 }
-                val ocrBitmap = prepareOrientedScaledBitmap(page, ocrTargetLongEdge)
+                val preparedOcr = prepareOrientedScaledBitmap(page, ocrTargetLongEdge)
+                val ocrBitmap = preparedOcr.bitmap
                 var embedBitmap: Bitmap? = null
                 val imgW: Int
                 val imgH: Int
+                val embedEffectiveDpi: Float?
                 val ocrResult: PageOcrResult
                 val jpegBytes: ByteArray
                 try {
@@ -181,6 +185,11 @@ class PdfGeneratorImpl internal constructor(
                     embedBitmap = downscaleIfLargerThan(ocrBitmap, maxLongEdge)
                     imgW = embedBitmap.width
                     imgH = embedBitmap.height
+                    embedEffectiveDpi = preparedOcr.effectiveDpi?.let { ocrDpi ->
+                        val ocrLong = max(ocrBitmap.width, ocrBitmap.height).toFloat()
+                        val embLong = max(imgW, imgH).toFloat()
+                        if (ocrLong > 0f) ocrDpi * (embLong / ocrLong) else ocrDpi
+                    }
                     jpegBytes = compressBitmapToJpeg(embedBitmap, jpegQuality, page.id)
                 } finally {
                     if (embedBitmap != null && embedBitmap !== ocrBitmap && !embedBitmap.isRecycled) {
@@ -196,6 +205,7 @@ class PdfGeneratorImpl internal constructor(
                     pageSize = options.pageSize,
                     imageWidthPx = imgW,
                     imageHeightPx = imgH,
+                    sourceDpi = embedEffectiveDpi,
                 )
                 val pdPage = PDPage(PDRectangle(layout.pageWidthPt, layout.pageHeightPt))
                 document.addPage(pdPage)
@@ -338,10 +348,15 @@ class PdfGeneratorImpl internal constructor(
         return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
     }
 
+    private data class PreparedPageBitmap(
+        val bitmap: Bitmap,
+        val effectiveDpi: Float?,
+    )
+
     private fun prepareOrientedScaledBitmap(
         page: Page,
         maxLongEdge: Int,
-    ): Bitmap {
+    ): PreparedPageBitmap {
         val file = resolveSourceFile(page)
             ?: throw IOException("Missing image file for page ${page.id}")
 
@@ -396,7 +411,12 @@ class PdfGeneratorImpl internal constructor(
             if (scaled !== decoded && !decoded.isRecycled) {
                 decoded.recycle()
             }
-            return scaled
+            val origLongEdge = max(bounds.outWidth, bounds.outHeight).toFloat()
+            val scaledLongEdge = max(scaled.width, scaled.height).toFloat()
+            val effectiveDpi = page.sourceDpi?.takeIf { it > 0f }?.let { dpi ->
+                if (origLongEdge > 0f) dpi * (scaledLongEdge / origLongEdge) else dpi
+            }
+            return PreparedPageBitmap(bitmap = scaled, effectiveDpi = effectiveDpi)
         } catch (t: Throwable) {
             if (oriented != null && oriented !== decoded && !oriented.isRecycled) {
                 oriented.recycle()

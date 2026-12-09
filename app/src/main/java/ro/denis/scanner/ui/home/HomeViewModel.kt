@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -21,11 +22,14 @@ import ro.denis.scanner.R
 import ro.denis.scanner.data.storage.PdfAvailabilityChecker
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.PdfExportOptions
+import ro.denis.scanner.domain.model.PdfImportMode
 import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.repository.SettingsRepository
+import ro.denis.scanner.domain.usecase.ConvertPdfToEditableUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
 import ro.denis.scanner.domain.usecase.ImportExternalPdfUseCase
 import ro.denis.scanner.domain.usecase.ImportScannedPagesUseCase
+import ro.denis.scanner.domain.usecase.PdfConversionException
 import javax.inject.Inject
 
 /** One-shot events emitted by [HomeViewModel]. */
@@ -54,6 +58,7 @@ class HomeViewModel @Inject constructor(
     private val repository: DocumentRepository,
     private val importScannedPagesUseCase: ImportScannedPagesUseCase,
     private val importExternalPdfUseCase: ImportExternalPdfUseCase,
+    private val convertPdfToEditableUseCase: ConvertPdfToEditableUseCase,
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
     private val settingsRepository: SettingsRepository,
     private val pdfAvailabilityChecker: PdfAvailabilityChecker,
@@ -63,13 +68,18 @@ class HomeViewModel @Inject constructor(
     private val isImporting = MutableStateFlow(false)
     private val selectedDocumentIds = MutableStateFlow<List<Long>>(emptyList())
     private val menuDocument = MutableStateFlow<Document?>(null)
+    private val menuDocumentCanConvert = MutableStateFlow(false)
     private val renameDocument = MutableStateFlow<Document?>(null)
     private val deleteDocuments = MutableStateFlow<List<Document>>(emptyList())
     private val unexportedForMerge = MutableStateFlow<List<Document>>(emptyList())
     private val missingPdfDocument = MutableStateFlow<Document?>(null)
     private val isExportingForMerge = MutableStateFlow(false)
+    private val showImportChoiceDialog = MutableStateFlow(false)
+    private val conversionProgress = MutableStateFlow<PdfConversionProgress?>(null)
 
     private var pendingMergeOrderedIds: List<Long> = emptyList()
+    private var pendingImportPdfUri: Uri? = null
+    private var conversionJob: Job? = null
 
     private val _events = MutableSharedFlow<HomeEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<HomeEvent> = _events.asSharedFlow()
@@ -85,11 +95,14 @@ class HomeViewModel @Inject constructor(
         isImporting,
         selectedDocumentIds,
         menuDocument,
+        menuDocumentCanConvert,
         renameDocument,
         deleteDocuments,
         unexportedForMerge,
         missingPdfDocument,
         isExportingForMerge,
+        showImportChoiceDialog,
+        conversionProgress,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val docs = values[0] as List<Document>
@@ -98,13 +111,16 @@ class HomeViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val selectedIds = values[3] as List<Long>
         val menuDoc = values[4] as Document?
-        val renameDoc = values[5] as Document?
+        val canConvertMenu = values[5] as Boolean
+        val renameDoc = values[6] as Document?
         @Suppress("UNCHECKED_CAST")
-        val deleteDocs = values[6] as List<Document>
+        val deleteDocs = values[7] as List<Document>
         @Suppress("UNCHECKED_CAST")
-        val unexportedDocs = values[7] as List<Document>
-        val missingDoc = values[8] as Document?
-        val exportingMerge = values[9] as Boolean
+        val unexportedDocs = values[8] as List<Document>
+        val missingDoc = values[9] as Document?
+        val exportingMerge = values[10] as Boolean
+        val showImportChoice = values[11] as Boolean
+        val convertProgress = values[12] as PdfConversionProgress?
 
         val existingIds = docs.map { it.id }.toSet()
         val validSelection = if (query.isBlank()) {
@@ -120,11 +136,14 @@ class HomeViewModel @Inject constructor(
             isImporting = importing,
             selectedDocumentIds = validSelection,
             menuDocument = menuDoc,
+            menuDocumentCanConvert = canConvertMenu,
             renameDocument = renameDoc,
             deleteDocuments = deleteDocs,
             unexportedForMerge = unexportedDocs,
             missingPdfDocument = missingDoc,
             isExportingForMerge = exportingMerge,
+            showImportChoiceDialog = showImportChoice,
+            conversionProgress = convertProgress,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -175,10 +194,19 @@ class HomeViewModel @Inject constructor(
     fun onOpenCardMenu(document: Document) {
         if (selectedDocumentIds.value.isNotEmpty()) return
         menuDocument.value = document
+        menuDocumentCanConvert.value = false
+        viewModelScope.launch {
+            val isPdfOnly = !document.pdfUri.isNullOrBlank() &&
+                repository.getStoredPageCount(document.id) == 0
+            if (menuDocument.value?.id == document.id) {
+                menuDocumentCanConvert.value = isPdfOnly
+            }
+        }
     }
 
     fun onDismissCardMenu() {
         menuDocument.value = null
+        menuDocumentCanConvert.value = false
     }
 
     fun onPreviewDocument(document: Document) {
@@ -420,6 +448,80 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onImportExternalPdf(uri: Uri) {
+        if (isImporting.value || conversionProgress.value != null) return
+        viewModelScope.launch {
+            val mode = settingsRepository.settings.first().pdfImportMode
+            when (mode) {
+                PdfImportMode.ASK -> {
+                    pendingImportPdfUri = uri
+                    showImportChoiceDialog.value = true
+                }
+
+                PdfImportMode.EDITABLE -> startEditablePdfImport(uri)
+                PdfImportMode.ORIGINAL_PDF -> startOriginalPdfImport(uri)
+            }
+        }
+    }
+
+    fun onConfirmImportChoice(mode: PdfImportMode, dontAskAgain: Boolean) {
+        val uri = pendingImportPdfUri ?: return
+        pendingImportPdfUri = null
+        showImportChoiceDialog.value = false
+        if (dontAskAgain) {
+            viewModelScope.launch {
+                settingsRepository.updatePdfImportMode(mode)
+            }
+        }
+        when (mode) {
+            PdfImportMode.EDITABLE, PdfImportMode.ASK -> startEditablePdfImport(uri)
+            PdfImportMode.ORIGINAL_PDF -> startOriginalPdfImport(uri)
+        }
+    }
+
+    fun onDismissImportChoice() {
+        pendingImportPdfUri = null
+        showImportChoiceDialog.value = false
+    }
+
+    fun onConvertDocumentToEditable(document: Document) {
+        menuDocument.value = null
+        menuDocumentCanConvert.value = false
+        if (conversionJob?.isActive == true) return
+        conversionJob = viewModelScope.launch {
+            conversionProgress.value = PdfConversionProgress(0, 0)
+            try {
+                val result = convertPdfToEditableUseCase.convertExistingDocument(
+                    sourceDocumentId = document.id,
+                ) { done, total ->
+                    conversionProgress.value = PdfConversionProgress(done, total)
+                }
+                result.fold(
+                    onSuccess = { newDocId ->
+                        _events.tryEmit(HomeEvent.NavigateToEditor(newDocId))
+                    },
+                    onFailure = { error ->
+                        val msgRes = if (error is PdfConversionException.EncryptedPdf) {
+                            R.string.pdf_convert_encrypted_error
+                        } else {
+                            R.string.pdf_convert_error
+                        }
+                        _events.tryEmit(HomeEvent.ShowMessage(msgRes))
+                    },
+                )
+            } finally {
+                conversionProgress.value = null
+                conversionJob = null
+            }
+        }
+    }
+
+    fun onCancelPdfConversion() {
+        conversionJob?.cancel()
+        conversionJob = null
+        conversionProgress.value = null
+    }
+
+    private fun startOriginalPdfImport(uri: Uri) {
         if (isImporting.value) return
         viewModelScope.launch {
             isImporting.value = true
@@ -433,6 +535,34 @@ class HomeViewModel @Inject constructor(
                     _events.tryEmit(HomeEvent.ShowMessage(R.string.home_import_pdf_error))
                 },
             )
+        }
+    }
+
+    private fun startEditablePdfImport(uri: Uri) {
+        if (conversionJob?.isActive == true) return
+        conversionJob = viewModelScope.launch {
+            conversionProgress.value = PdfConversionProgress(0, 0)
+            try {
+                val result = convertPdfToEditableUseCase.importAsEditable(uri) { done, total ->
+                    conversionProgress.value = PdfConversionProgress(done, total)
+                }
+                result.fold(
+                    onSuccess = { docId ->
+                        _events.tryEmit(HomeEvent.NavigateToEditor(docId))
+                    },
+                    onFailure = { error ->
+                        val msgRes = if (error is PdfConversionException.EncryptedPdf) {
+                            R.string.pdf_convert_encrypted_error
+                        } else {
+                            R.string.pdf_convert_error
+                        }
+                        _events.tryEmit(HomeEvent.ShowMessage(msgRes))
+                    },
+                )
+            } finally {
+                conversionProgress.value = null
+                conversionJob = null
+            }
         }
     }
 

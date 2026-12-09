@@ -30,13 +30,15 @@ object PdfLayoutCalculator {
         pageSize: PdfPageSize,
         imageWidthPx: Int,
         imageHeightPx: Int,
+        sourceDpi: Float? = null,
     ): PdfPageLayout {
         val imgW = max(1, imageWidthPx).toFloat()
         val imgH = max(1, imageHeightPx).toFloat()
 
         return when (pageSize) {
             PdfPageSize.ORIGINAL -> {
-                val pointsPerPixel = PDF_POINTS_PER_INCH / ORIGINAL_DPI
+                val dpi = sourceDpi?.takeIf { it > 0f } ?: ORIGINAL_DPI
+                val pointsPerPixel = PDF_POINTS_PER_INCH / dpi
                 val pageW = (imgW * pointsPerPixel).coerceAtLeast(1f)
                 val pageH = (imgH * pointsPerPixel).coerceAtLeast(1f)
                 PdfPageLayout(

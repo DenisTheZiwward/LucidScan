@@ -206,7 +206,7 @@ class CropViewModelTest {
             pages.value.count { it.documentId == documentId }
         override suspend fun renameDocument(documentId: Long, newName: String) = Unit
         override suspend fun deleteDocument(documentId: Long) = Unit
-        override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long): Long = PAGE_ID
+        override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long, sourceDpi: Float?): Long = PAGE_ID
         override suspend fun updatePage(page: Page) {
             pages.value = pages.value.map { if (it.id == page.id) page else it }
         }

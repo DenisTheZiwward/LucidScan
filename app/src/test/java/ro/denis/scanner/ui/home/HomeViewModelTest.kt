@@ -105,6 +105,7 @@ class HomeViewModelTest {
                 ),
             ),
             importExternalPdfUseCase = ImportExternalPdfUseCase(dummyContext, repository, fileStore),
+            convertPdfToEditableUseCase = ro.denis.scanner.domain.usecase.ConvertPdfToEditableUseCase(dummyContext, repository, fileStore),
             exportDocumentPdfUseCase = ExportDocumentPdfUseCase(
                 repository = repository,
                 pdfGenerator = FakePdfGenerator(),
@@ -246,6 +247,7 @@ class HomeViewModelTest {
         override suspend fun updateDefaultPageSize(pageSize: PdfPageSize) = Unit
         override suspend fun updateOcrEngine(engine: OcrEngine) = Unit
         override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) = Unit
+        override suspend fun updatePdfImportMode(mode: ro.denis.scanner.domain.model.PdfImportMode) = Unit
     }
 
     private class FakePdfGenerator : PdfGenerator {
@@ -296,7 +298,7 @@ class HomeViewModelTest {
         override suspend fun deleteDocument(documentId: Long) {
             docs.value = docs.value.filterNot { it.id == documentId }
         }
-        override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long): Long = 100L
+        override suspend fun addPage(documentId: Long, originalPath: String, position: Int?, filter: FilterType, rotation: Int, updatedAt: Long, sourceDpi: Float?): Long = 100L
         override suspend fun updatePage(page: Page) = Unit
         override suspend fun rotatePageClockwise(pageId: Long): Page? = null
         override suspend fun replacePageOriginal(pageId: Long, newOriginalPath: String): Page? = null

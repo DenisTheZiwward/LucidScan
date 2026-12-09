@@ -41,6 +41,7 @@ interface DocumentRepository {
         filter: FilterType = FilterType.ORIGINAL,
         rotation: Int = 0,
         updatedAt: Long = System.currentTimeMillis(),
+        sourceDpi: Float? = null,
     ): Long
 
     suspend fun updatePage(page: Page)

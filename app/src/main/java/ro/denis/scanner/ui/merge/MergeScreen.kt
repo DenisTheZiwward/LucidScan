@@ -44,11 +44,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -94,9 +99,11 @@ import kotlinx.coroutines.launch
 import ro.denis.scanner.R
 import ro.denis.scanner.domain.model.MergePageItem
 import ro.denis.scanner.domain.model.MergePdfSource
+import ro.denis.scanner.ui.components.GlassBottomSheet
 import ro.denis.scanner.ui.components.GlassButton
 import ro.denis.scanner.ui.components.GlassButtonVariant
 import ro.denis.scanner.ui.components.GlassIconButton
+import ro.denis.scanner.ui.components.GlassLevel
 import ro.denis.scanner.ui.components.GlassSurface
 import ro.denis.scanner.ui.components.GlassTopBar
 import ro.denis.scanner.ui.components.LiquidGlassContainer
@@ -123,6 +130,7 @@ private fun sourceAccentColor(colorIndex: Int): Color =
 fun MergeRoute(
     onBack: () -> Unit,
     onMergeCompleted: () -> Unit,
+    onOpenEditableDocument: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: MergeViewModel = hiltViewModel(),
 ) {
@@ -210,6 +218,7 @@ fun MergeRoute(
                     }
                 }
 
+                is MergeEvent.OpenEditableDocument -> onOpenEditableDocument(event.documentId)
                 MergeEvent.NavigateDone -> onMergeCompleted()
             }
         }
@@ -231,6 +240,8 @@ fun MergeRoute(
         onSaveMergedClick = ::requestSaveMergedPdf,
         onShareMergedClick = viewModel::onShareMergedPdf,
         onCancelMergeClick = viewModel::onCancelMerge,
+        onConvertToEditableClick = viewModel::onConvertToEditableClick,
+        onCancelConversionClick = viewModel::onCancelConversion,
         modifier = modifier,
     )
 }
@@ -256,6 +267,8 @@ fun MergeScreen(
     onSaveMergedClick: () -> Unit,
     onShareMergedClick: () -> Unit,
     onCancelMergeClick: () -> Unit,
+    onConvertToEditableClick: () -> Unit,
+    onCancelConversionClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sourceListState = rememberLazyListState()
@@ -270,6 +283,7 @@ fun MergeScreen(
 
     val haptic = LocalHapticFeedback.current
     var zoomedPage by remember { mutableStateOf<MergePageItem?>(null) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     LiquidGlassContainer(modifier = modifier.fillMaxSize()) { hazeState ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -293,12 +307,52 @@ fun MergeScreen(
                         )
                     },
                     actions = {
-                        GlassButton(
-                            text = stringResource(R.string.merge_export),
-                            onClick = onOpenExport,
-                            variant = GlassButtonVariant.Primary,
-                            enabled = !uiState.isLoading && uiState.pages.isNotEmpty(),
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlassButton(
+                                text = stringResource(R.string.merge_export),
+                                onClick = onOpenExport,
+                                variant = GlassButtonVariant.Primary,
+                                enabled = !uiState.isLoading && uiState.pages.isNotEmpty(),
+                            )
+                            if (uiState.sources.size == 1 && !uiState.isLoading) {
+                                Box {
+                                    GlassIconButton(
+                                        icon = Icons.Rounded.MoreVert,
+                                        contentDescription = stringResource(R.string.menu_more_options),
+                                        onClick = { showOverflowMenu = true },
+                                        size = 40.dp,
+                                    )
+                                    DropdownMenu(
+                                        expanded = showOverflowMenu,
+                                        onDismissRequest = { showOverflowMenu = false },
+                                        containerColor = ScannerColors.SurfaceContainer,
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = stringResource(R.string.action_convert_for_editing),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AutoFixHigh,
+                                                    contentDescription = null,
+                                                    tint = ScannerColors.ElectricCyan,
+                                                )
+                                            },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                onConvertToEditableClick()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     },
                 )
 
@@ -522,6 +576,55 @@ fun MergeScreen(
                 onCancelClick = onCancelMergeClick,
                 onDismissRequest = onDismissExport,
             )
+
+            // PDF-to-editable conversion progress dialog
+            val convProgress = uiState.conversionProgress
+            GlassBottomSheet(
+                visible = convProgress != null,
+                onDismissRequest = {},
+                level = GlassLevel.Dialog,
+                title = stringResource(R.string.pdf_converting_title),
+            ) {
+                if (convProgress != null) {
+                    val statusText = if (convProgress.totalPages > 0) {
+                        stringResource(
+                            R.string.pdf_converting_progress,
+                            convProgress.completedPages.coerceAtLeast(1).coerceAtMost(convProgress.totalPages),
+                            convProgress.totalPages,
+                        )
+                    } else {
+                        stringResource(R.string.pdf_converting_preparing)
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (convProgress.totalPages > 0) {
+                        LinearProgressIndicator(
+                            progress = {
+                                (convProgress.completedPages.toFloat() / convProgress.totalPages.toFloat())
+                                    .coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = ScannerColors.ElectricCyan,
+                            trackColor = ScannerColors.GlassTint,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = ScannerColors.ElectricCyan,
+                            trackColor = ScannerColors.GlassTint,
+                        )
+                    }
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onCancelConversionClick,
+                        variant = GlassButtonVariant.Secondary,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
 
             val activeZoomItem = zoomedPage
             if (activeZoomItem != null) {

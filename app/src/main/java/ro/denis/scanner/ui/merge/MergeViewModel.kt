@@ -24,11 +24,14 @@ import ro.denis.scanner.domain.model.MergePageItem
 import ro.denis.scanner.domain.model.MergePdfSource
 import ro.denis.scanner.domain.model.PdfMergePageSpec
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.domain.usecase.ConvertPdfToEditableUseCase
 import ro.denis.scanner.domain.usecase.DocumentNameFormatter
 import ro.denis.scanner.domain.usecase.MergeDocumentsPdfUseCase
+import ro.denis.scanner.domain.usecase.PdfConversionException
 import ro.denis.scanner.processing.pdf.FileNameValidationError
 import ro.denis.scanner.processing.pdf.PdfFileNameValidator
 import ro.denis.scanner.processing.pdf.PdfPageThumbnailLoader
+import ro.denis.scanner.ui.home.PdfConversionProgress
 import ro.denis.scanner.ui.navigation.ScannerRoute
 import javax.inject.Inject
 
@@ -43,6 +46,7 @@ sealed interface MergeEvent {
     data object ShowUndoDeletePage : MergeEvent
     data object DismissUndoSnackbar : MergeEvent
     data class ShareMergedPdf(val uri: Uri, val displayFileName: String) : MergeEvent
+    data class OpenEditableDocument(val documentId: Long) : MergeEvent
     data object NavigateDone : MergeEvent
 }
 
@@ -62,6 +66,7 @@ class MergeViewModel @Inject constructor(
     private val repository: DocumentRepository,
     private val thumbnailLoader: PdfPageThumbnailLoader,
     private val mergeDocumentsPdfUseCase: MergeDocumentsPdfUseCase,
+    private val convertPdfToEditableUseCase: ConvertPdfToEditableUseCase,
 ) : ViewModel() {
 
     private val requestedDocIds: List<Long> = savedStateHandle
@@ -80,6 +85,7 @@ class MergeViewModel @Inject constructor(
     private var pendingDeletedPage: DeletedMergePage? = null
     private var undoExpiryJob: Job? = null
     private var mergeExportJob: Job? = null
+    private var conversionJob: Job? = null
 
     init {
         loadSourcesAndPages()
@@ -386,9 +392,50 @@ class MergeViewModel @Inject constructor(
         }
     }
 
+    fun onConvertToEditableClick() {
+        val sources = _uiState.value.sources
+        if (sources.size != 1 || conversionJob?.isActive == true) return
+        val sourceDocId = sources.first().documentId
+        conversionJob = viewModelScope.launch {
+            _uiState.update { it.copy(conversionProgress = PdfConversionProgress(0, 0)) }
+            try {
+                val result = convertPdfToEditableUseCase.convertExistingDocument(
+                    sourceDocumentId = sourceDocId,
+                ) { done, total ->
+                    _uiState.update {
+                        it.copy(conversionProgress = PdfConversionProgress(done, total))
+                    }
+                }
+                result.fold(
+                    onSuccess = { newDocId ->
+                        _events.tryEmit(MergeEvent.OpenEditableDocument(newDocId))
+                    },
+                    onFailure = { error ->
+                        val msgRes = if (error is PdfConversionException.EncryptedPdf) {
+                            R.string.pdf_convert_encrypted_error
+                        } else {
+                            R.string.pdf_convert_error
+                        }
+                        _events.tryEmit(MergeEvent.ShowMessage(msgRes))
+                    },
+                )
+            } finally {
+                _uiState.update { it.copy(conversionProgress = null) }
+                conversionJob = null
+            }
+        }
+    }
+
+    fun onCancelConversion() {
+        conversionJob?.cancel()
+        conversionJob = null
+        _uiState.update { it.copy(conversionProgress = null) }
+    }
+
     override fun onCleared() {
         undoExpiryJob?.cancel()
         mergeExportJob?.cancel()
+        conversionJob?.cancel()
         thumbnailLoader.release()
         super.onCleared()
     }

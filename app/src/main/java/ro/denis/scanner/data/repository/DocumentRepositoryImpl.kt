@@ -117,6 +117,7 @@ class DocumentRepositoryImpl @Inject constructor(
         filter: FilterType,
         rotation: Int,
         updatedAt: Long,
+        sourceDpi: Float?,
     ): Long = database.withTransaction {
         val nextPos = position ?: ((pageDao.getMaxPosition(documentId) ?: -1) + 1)
         val pageId = pageDao.insert(
@@ -127,6 +128,7 @@ class DocumentRepositoryImpl @Inject constructor(
                 processedPath = null,
                 filter = filter.name,
                 rotation = rotation,
+                sourceDpi = sourceDpi,
             ),
         )
         refreshDocumentSummary(documentId, updatedAt, regenerateThumb = nextPos == 0)

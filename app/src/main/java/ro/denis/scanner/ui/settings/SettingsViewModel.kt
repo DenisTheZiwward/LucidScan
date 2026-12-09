@@ -12,6 +12,7 @@ import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.OcrLanguageCatalog
 import ro.denis.scanner.domain.model.OcrLanguageDownloadState
+import ro.denis.scanner.domain.model.PdfImportMode
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.OcrLanguageRepository
@@ -64,6 +65,12 @@ class SettingsViewModel @Inject constructor(
     fun onDefaultQualitySelected(quality: PdfQuality) {
         viewModelScope.launch {
             settingsRepository.updateDefaultQuality(quality)
+        }
+    }
+
+    fun onPdfImportModeSelected(mode: PdfImportMode) {
+        viewModelScope.launch {
+            settingsRepository.updatePdfImportMode(mode)
         }
     }
 }

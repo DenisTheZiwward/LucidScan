@@ -13,6 +13,7 @@ import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.OcrLanguageCatalog
+import ro.denis.scanner.domain.model.PdfImportMode
 import ro.denis.scanner.domain.model.PdfPageSize
 import ro.denis.scanner.domain.model.PdfQuality
 import ro.denis.scanner.domain.repository.SettingsRepository
@@ -41,6 +42,7 @@ class DataStoreSettingsRepository @Inject constructor(
             defaultPageSize = parsePageSizeOrDefault(prefs[KEY_DEFAULT_PAGE_SIZE]),
             ocrEngine = parseEnumOrDefault(prefs[KEY_OCR_ENGINE], OcrEngine.RAPID),
             selectedOcrLanguages = parseOcrLanguages(prefs[KEY_OCR_LANGUAGES]),
+            pdfImportMode = parseEnumOrDefault(prefs[KEY_PDF_IMPORT_MODE], PdfImportMode.ASK),
         )
     }
 
@@ -87,6 +89,12 @@ class DataStoreSettingsRepository @Inject constructor(
         }
     }
 
+    override suspend fun updatePdfImportMode(mode: PdfImportMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[KEY_PDF_IMPORT_MODE] = mode.name
+        }
+    }
+
     private fun parseOcrLanguages(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return sanitizeLanguageCodes(raw.split('+'))
@@ -120,5 +128,6 @@ class DataStoreSettingsRepository @Inject constructor(
         val KEY_DEFAULT_PAGE_SIZE = stringPreferencesKey("default_page_size")
         val KEY_OCR_ENGINE = stringPreferencesKey("ocr_engine")
         val KEY_OCR_LANGUAGES = stringPreferencesKey("ocr_languages")
+        val KEY_PDF_IMPORT_MODE = stringPreferencesKey("pdf_import_mode")
     }
 }

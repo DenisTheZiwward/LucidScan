@@ -34,4 +34,5 @@ data class PageEntity(
     val rotation: Int = 0,
     val ocrText: String? = null,
     val croppedPath: String? = null,
+    val sourceDpi: Float? = null,
 )

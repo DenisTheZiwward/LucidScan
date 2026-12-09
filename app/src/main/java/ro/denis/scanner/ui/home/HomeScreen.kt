@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,11 +31,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -45,9 +48,14 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -59,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -74,6 +83,7 @@ import dev.chrisbanes.haze.hazeSource
 import ro.denis.scanner.R
 import ro.denis.scanner.data.storage.PdfUriHelper
 import ro.denis.scanner.domain.model.Document
+import ro.denis.scanner.domain.model.PdfImportMode
 import ro.denis.scanner.ui.capture.DocumentScannerClient
 import ro.denis.scanner.ui.capture.ScannerLaunchResult
 import ro.denis.scanner.ui.capture.findActivity
@@ -220,6 +230,10 @@ fun HomeRoute(
         onOpenUnexportedInEditor = viewModel::onOpenUnexportedInEditor,
         onDismissMissingPdfDialog = viewModel::onDismissMissingPdfDialog,
         onReexportMissingDocument = viewModel::onReexportMissingDocument,
+        onConvertDocumentToEditable = viewModel::onConvertDocumentToEditable,
+        onConfirmImportChoice = viewModel::onConfirmImportChoice,
+        onDismissImportChoice = viewModel::onDismissImportChoice,
+        onCancelPdfConversion = viewModel::onCancelPdfConversion,
         onImportPdfClick = {
             if (!uiState.isImporting) {
                 importPdfLauncher.launch(arrayOf("application/pdf"))
@@ -287,6 +301,10 @@ fun HomeScreen(
     onOpenUnexportedInEditor: () -> Unit,
     onDismissMissingPdfDialog: () -> Unit,
     onReexportMissingDocument: (Document) -> Unit,
+    onConvertDocumentToEditable: (Document) -> Unit,
+    onConfirmImportChoice: (PdfImportMode, Boolean) -> Unit,
+    onDismissImportChoice: () -> Unit,
+    onCancelPdfConversion: () -> Unit,
     onImportPdfClick: () -> Unit,
     onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -472,6 +490,15 @@ fun HomeScreen(
                 title = menuDoc?.name,
             ) {
                 if (menuDoc != null) {
+                    if (uiState.menuDocumentCanConvert) {
+                        GlassButton(
+                            text = stringResource(R.string.action_convert_for_editing),
+                            onClick = { onConvertDocumentToEditable(menuDoc) },
+                            icon = Icons.Rounded.AutoFixHigh,
+                            variant = GlassButtonVariant.Primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     GlassButton(
                         text = stringResource(R.string.action_preview),
                         onClick = { onPreviewDocument(menuDoc) },
@@ -696,6 +723,125 @@ fun HomeScreen(
                 }
             }
 
+            // Import PDF choice dialog ("Editabil" vs "Păstrează PDF-ul original")
+            var selectedImportMode by remember(uiState.showImportChoiceDialog) {
+                mutableStateOf(PdfImportMode.EDITABLE)
+            }
+            var dontAskAgain by remember(uiState.showImportChoiceDialog) {
+                mutableStateOf(false)
+            }
+            GlassBottomSheet(
+                visible = uiState.showImportChoiceDialog,
+                onDismissRequest = onDismissImportChoice,
+                level = GlassLevel.Dialog,
+                title = stringResource(R.string.pdf_import_choice_title),
+            ) {
+                PdfImportChoiceOptionCard(
+                    title = stringResource(R.string.pdf_import_choice_editable_title),
+                    subtitle = stringResource(R.string.pdf_import_choice_editable_hint),
+                    badgeText = stringResource(R.string.pdf_import_choice_recommended),
+                    selected = selectedImportMode == PdfImportMode.EDITABLE,
+                    onClick = { selectedImportMode = PdfImportMode.EDITABLE },
+                )
+                PdfImportChoiceOptionCard(
+                    title = stringResource(R.string.pdf_import_choice_original_title),
+                    subtitle = stringResource(R.string.pdf_import_choice_original_hint),
+                    badgeText = null,
+                    selected = selectedImportMode == PdfImportMode.ORIGINAL_PDF,
+                    onClick = { selectedImportMode = PdfImportMode.ORIGINAL_PDF },
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { dontAskAgain = !dontAskAgain }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(
+                        checked = dontAskAgain,
+                        onCheckedChange = { dontAskAgain = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = ScannerColors.ElectricCyan,
+                            uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkmarkColor = ScannerColors.NavyDeep,
+                        ),
+                    )
+                    Text(
+                        text = stringResource(R.string.pdf_import_choice_dont_ask),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismissImportChoice,
+                        variant = GlassButtonVariant.Secondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.action_continue),
+                        onClick = { onConfirmImportChoice(selectedImportMode, dontAskAgain) },
+                        variant = GlassButtonVariant.Primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // PDF-to-editable conversion progress dialog
+            val convProgress = uiState.conversionProgress
+            GlassBottomSheet(
+                visible = convProgress != null,
+                onDismissRequest = {},
+                level = GlassLevel.Dialog,
+                title = stringResource(R.string.pdf_converting_title),
+            ) {
+                if (convProgress != null) {
+                    val statusText = if (convProgress.totalPages > 0) {
+                        stringResource(
+                            R.string.pdf_converting_progress,
+                            convProgress.completedPages.coerceAtLeast(1).coerceAtMost(convProgress.totalPages),
+                            convProgress.totalPages,
+                        )
+                    } else {
+                        stringResource(R.string.pdf_converting_preparing)
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (convProgress.totalPages > 0) {
+                        LinearProgressIndicator(
+                            progress = {
+                                (convProgress.completedPages.toFloat() / convProgress.totalPages.toFloat())
+                                    .coerceIn(0f, 1f)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = ScannerColors.ElectricCyan,
+                            trackColor = ScannerColors.GlassTint,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = ScannerColors.ElectricCyan,
+                            trackColor = ScannerColors.GlassTint,
+                        )
+                    }
+                    GlassButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onCancelPdfConversion,
+                        variant = GlassButtonVariant.Secondary,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             // Importing scanned pages or external PDF overlay
             if (uiState.isImporting || uiState.isExportingForMerge) {
                 val blockInteraction = remember { MutableInteractionSource() }
@@ -867,6 +1013,77 @@ private fun HomeEmptyState(
     }
 }
 
+@Composable
+private fun PdfImportChoiceOptionCard(
+    title: String,
+    subtitle: String,
+    badgeText: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val borderColor = if (selected) {
+        ScannerColors.ElectricCyan
+    } else {
+        ScannerColors.GlassBorderSubtle
+    }
+    val fillColor = if (selected) {
+        ScannerColors.ElectricCyan.copy(alpha = 0.12f)
+    } else {
+        ScannerColors.GlassTint
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(fillColor)
+            .border(width = if (selected) 1.5.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = ScannerColors.ElectricCyan,
+                unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ScannerColors.ElectricCyan,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ScannerColors.ElectricCyan.copy(alpha = 0.18f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun HomeScreenPopulatedPreview() {
@@ -904,6 +1121,10 @@ private fun HomeScreenPopulatedPreview() {
             onOpenUnexportedInEditor = {},
             onDismissMissingPdfDialog = {},
             onReexportMissingDocument = {},
+            onConvertDocumentToEditable = {},
+            onConfirmImportChoice = { _, _ -> },
+            onDismissImportChoice = {},
+            onCancelPdfConversion = {},
             onImportPdfClick = {},
             onScanClick = {},
         )

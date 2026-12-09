@@ -98,6 +98,10 @@ class SettingsViewModelTest {
         override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) {
             flow.value = flow.value.copy(selectedOcrLanguages = languageCodes)
         }
+
+        override suspend fun updatePdfImportMode(mode: ro.denis.scanner.domain.model.PdfImportMode) {
+            flow.value = flow.value.copy(pdfImportMode = mode)
+        }
     }
 
     private class FakeOcrLanguageRepository : OcrLanguageRepository {

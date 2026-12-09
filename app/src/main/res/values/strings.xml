@@ -224,4 +224,26 @@
         <item quantity="few">%d pagini</item>
         <item quantity="other">%d pagini</item>
     </plurals>
+
+    <string name="settings_section_import">Import PDF</string>
+    <string name="settings_pdf_import_mode_label">Comportament la importare PDF</string>
+    <string name="settings_pdf_import_ask">Întreabă</string>
+    <string name="settings_pdf_import_editable">Editabil</string>
+    <string name="settings_pdf_import_original">PDF original</string>
+
+    <string name="action_convert_for_editing">Convertește pentru editare</string>
+    <string name="action_continue">Continuă</string>
+    <string name="pdf_import_choice_title">Cum vrei să deschizi PDF-ul?</string>
+    <string name="pdf_import_choice_editable_title">Editabil (ca o scanare)</string>
+    <string name="pdf_import_choice_editable_hint">Textul din PDF nu mai poate fi selectat, dar îl poți regenera la export cu OCR.</string>
+    <string name="pdf_import_choice_recommended">Recomandat</string>
+    <string name="pdf_import_choice_original_title">Păstrează PDF-ul original</string>
+    <string name="pdf_import_choice_original_hint">Păstrează paginile PDF originale pentru reordonare, rotire și unire fără pierderi.</string>
+    <string name="pdf_import_choice_dont_ask">Nu mai întreba</string>
+
+    <string name="pdf_converting_title">Conversie pentru editare</string>
+    <string name="pdf_converting_preparing">Se pregătește PDF-ul…</string>
+    <string name="pdf_converting_progress">Pagina %1$d din %2$d</string>
+    <string name="pdf_convert_encrypted_error">PDF-ul este protejat cu parolă și nu poate fi convertit.</string>
+    <string name="pdf_convert_error">PDF-ul nu a putut fi convertit. Verifică dacă fișierul este valid.</string>
 </resources>

@@ -179,6 +179,11 @@ fun ScannerNavHost(
                 onMergeCompleted = {
                     navController.popBackStack(ScannerRoute.HOME, inclusive = false)
                 },
+                onOpenEditableDocument = { newDocId ->
+                    navController.navigate(ScannerRoute.pageEditor(newDocId)) {
+                        popUpTo(ScannerRoute.HOME) { inclusive = false }
+                    }
+                },
             )
         }
     }

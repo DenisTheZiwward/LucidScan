@@ -29,6 +29,7 @@ object DatabaseModule {
             ScannerDatabase.MIGRATION_2_3,
             ScannerDatabase.MIGRATION_3_4,
             ScannerDatabase.MIGRATION_4_5,
+            ScannerDatabase.MIGRATION_5_6,
         )
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
