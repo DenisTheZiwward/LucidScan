@@ -31,6 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import ro.denis.scanner.data.storage.DocumentFileStore
+import ro.denis.scanner.data.storage.PdfAvailabilityChecker
 import ro.denis.scanner.domain.model.AppSettings
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.FilterType
@@ -47,9 +48,7 @@ import ro.denis.scanner.domain.repository.OcrLanguageRepository
 import ro.denis.scanner.domain.repository.PdfExportDestination
 import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
-import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
-import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.processing.ocr.OcrBoundingBox
 import ro.denis.scanner.processing.ocr.OcrTextLine
 import ro.denis.scanner.processing.ocr.PageOcrEngine
@@ -102,7 +101,6 @@ class PageEditorViewModelTest {
             ),
         )
         val dummyContext = ContextWrapper(null)
-        val fakeFilterProcessor = FakePageFilterProcessor()
         fakePdfGenerator = FakePdfGenerator()
         fakePdfDestination = FakePdfExportDestination()
         fakeSettingsRepository = FakeSettingsRepository()
@@ -112,13 +110,6 @@ class PageEditorViewModelTest {
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
             appendScannedPagesUseCase = AppendScannedPagesUseCase(dummyContext, repository, fileStore),
-            filterProcessor = fakeFilterProcessor,
-            applyPageFilterUseCase = ApplyPageFilterUseCase(
-                repository,
-                fileStore,
-                fakeFilterProcessor,
-                testDispatcher,
-            ),
             exportDocumentPdfUseCase = ExportDocumentPdfUseCase(
                 repository = repository,
                 pdfGenerator = fakePdfGenerator,
@@ -127,6 +118,7 @@ class PageEditorViewModelTest {
             settingsRepository = fakeSettingsRepository,
             pageOcrEngine = fakePageOcrEngine,
             ocrLanguageRepository = fakeOcrLanguageRepository,
+            pdfAvailabilityChecker = FakePdfAvailabilityChecker(),
         )
     }
 
@@ -221,48 +213,22 @@ class PageEditorViewModelTest {
     }
 
     @Test
-    fun `selecting filter writes processed copy without touching original and Original restores null`() = runTest {
+    fun `overflow preview and open with export document first when unexported`() = runTest {
         val collectJob = launch { viewModel.uiState.collect {} }
+        val events = mutableListOf<PageEditorEvent>()
+        val eventJob = launch { viewModel.events.collect { events += it } }
         advanceUntilIdle()
 
-        val page = viewModel.uiState.value.pages.first()
-        viewModel.onSelectFilter(FilterType.ENHANCED, page)
+        viewModel.onPreviewPdfClicked()
         advanceUntilIdle()
+        assertTrue(events.any { it is PageEditorEvent.NavigateToPdfViewer && it.documentId == 1L })
+        assertEquals(listOf("Contract.pdf"), fakePdfDestination.savedNames)
 
-        val enhancedPage = viewModel.uiState.value.pages.first { it.id == 10L }
-        assertEquals(FilterType.ENHANCED, enhancedPage.filter)
-        assertNotNull(enhancedPage.processedPath)
-        assertTrue(File(enhancedPage.processedPath!!).exists())
-        assertEquals("orig1", page1Original.readText())
-        assertEquals(FilterType.ORIGINAL, viewModel.uiState.value.pages[1].filter)
-
-        viewModel.onSelectFilter(FilterType.ORIGINAL, enhancedPage)
+        viewModel.onOpenWithPdfClicked()
         advanceUntilIdle()
+        assertTrue(events.any { it is PageEditorEvent.OpenPdfWith && it.displayFileName == "Contract.pdf" })
 
-        val restoredPage = viewModel.uiState.value.pages.first { it.id == 10L }
-        assertEquals(FilterType.ORIGINAL, restoredPage.filter)
-        assertNull(restoredPage.processedPath)
-        assertFalse(File(enhancedPage.processedPath).exists())
-        assertEquals("orig1", page1Original.readText())
-
-        collectJob.cancel()
-    }
-
-    @Test
-    fun `apply filter to all pages updates every page when toggle is enabled`() = runTest {
-        val collectJob = launch { viewModel.uiState.collect {} }
-        advanceUntilIdle()
-
-        val firstPage = viewModel.uiState.value.pages.first()
-        viewModel.onToggleApplyFilterToAll(enabled = true, currentPage = firstPage)
-        advanceUntilIdle()
-
-        viewModel.onSelectFilter(FilterType.BLACK_AND_WHITE, firstPage)
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.pages.all { it.filter == FilterType.BLACK_AND_WHITE })
-        assertTrue(viewModel.uiState.value.pages.all { it.processedPath != null && File(it.processedPath).exists() })
-
+        eventJob.cancel()
         collectJob.cancel()
     }
 
@@ -602,21 +568,8 @@ class PageEditorViewModelTest {
         }
     }
 
-    private class FakePageFilterProcessor : PageFilterProcessor {
-        override suspend fun generatePreviews(
-            sourceFile: File,
-            maxDimensionPx: Int,
-        ): Map<FilterType, Bitmap> = emptyMap()
-
-        override suspend fun processFullResolution(
-            sourceFile: File,
-            targetFile: File,
-            filter: FilterType,
-        ): Boolean {
-            targetFile.parentFile?.mkdirs()
-            targetFile.writeText("filtered:${filter.name}")
-            return true
-        }
+    private class FakePdfAvailabilityChecker : PdfAvailabilityChecker {
+        override fun isReadablePdf(uriString: String?): Boolean = !uriString.isNullOrBlank()
     }
 
     private class FakeDocumentRepository : DocumentRepository {

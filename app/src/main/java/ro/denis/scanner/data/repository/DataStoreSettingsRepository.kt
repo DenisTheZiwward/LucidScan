@@ -33,10 +33,7 @@ class DataStoreSettingsRepository @Inject constructor(
     override val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         AppSettings(
             nameTemplate = prefs[KEY_NAME_TEMPLATE] ?: DocumentNameFormatter.DEFAULT_TEMPLATE,
-            defaultFilter = parseEnumOrDefault(
-                prefs[KEY_DEFAULT_FILTER],
-                FilterType.ORIGINAL,
-            ),
+            defaultFilter = parseFilterOrDefault(prefs[KEY_DEFAULT_FILTER]),
             defaultQuality = parseEnumOrDefault(
                 prefs[KEY_DEFAULT_QUALITY],
                 PdfQuality.MEDIUM,
@@ -101,6 +98,11 @@ class DataStoreSettingsRepository @Inject constructor(
         return OcrLanguageCatalog.recognitionLanguages
             .map { it.code }
             .filter { it in chosen }
+    }
+
+    private fun parseFilterOrDefault(raw: String?): FilterType {
+        if (raw.isNullOrBlank()) return FilterType.LUCID
+        return FilterType.fromName(raw)
     }
 
     private inline fun <reified T : Enum<T>> parseEnumOrDefault(

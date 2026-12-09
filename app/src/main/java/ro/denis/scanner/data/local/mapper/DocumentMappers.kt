@@ -26,6 +26,7 @@ internal fun PageEntity.toDomain(): Page = Page(
     rotation = rotation,
     ocrText = ocrText,
     croppedPath = croppedPath,
+    filterIntensity = filterIntensity,
 )
 
 internal fun Page.toEntity(): PageEntity = PageEntity(
@@ -35,6 +36,7 @@ internal fun Page.toEntity(): PageEntity = PageEntity(
     originalPath = originalPath,
     processedPath = processedPath,
     filter = filter.name,
+    filterIntensity = filterIntensity,
     rotation = rotation,
     ocrText = ocrText,
     croppedPath = croppedPath,

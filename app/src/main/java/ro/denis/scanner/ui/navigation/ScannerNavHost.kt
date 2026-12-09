@@ -19,8 +19,10 @@ import androidx.navigation.navArgument
 import ro.denis.scanner.BuildConfig
 import ro.denis.scanner.ui.crop.CropRoute
 import ro.denis.scanner.ui.editor.PageEditorRoute
+import ro.denis.scanner.ui.filters.FilterRoute
 import ro.denis.scanner.ui.home.HomeRoute
 import ro.denis.scanner.ui.merge.MergeRoute
+import ro.denis.scanner.ui.pdfviewer.PdfViewerRoute
 import ro.denis.scanner.ui.reorder.ReorderRoute
 import ro.denis.scanner.ui.settings.OcrLanguagesRoute
 import ro.denis.scanner.ui.settings.SettingsRoute
@@ -63,16 +65,14 @@ fun ScannerNavHost(
                 onOpenSettings = {
                     navController.navigate(ScannerRoute.SETTINGS)
                 },
-                onOpenComponentGallery = if (BuildConfig.DEBUG) {
-                    { navController.navigate(ScannerRoute.COMPONENT_GALLERY) }
-                } else {
-                    null
-                },
                 onOpenDocument = { documentId ->
                     navController.navigate(ScannerRoute.pageEditor(documentId))
                 },
                 onOpenMerge = { documentIds ->
                     navController.navigate(ScannerRoute.merge(documentIds))
+                },
+                onOpenPdfViewer = { documentId ->
+                    navController.navigate(ScannerRoute.pdfViewer(documentId))
                 },
             )
         }
@@ -102,6 +102,12 @@ fun ScannerNavHost(
                 },
                 onReorder = { documentId ->
                     navController.navigate(ScannerRoute.reorder(documentId))
+                },
+                onOpenFilters = { documentId, pageIndex ->
+                    navController.navigate(ScannerRoute.filters(documentId, pageIndex))
+                },
+                onOpenPdfViewer = { documentId ->
+                    navController.navigate(ScannerRoute.pdfViewer(documentId))
                 },
                 onOpenOcrLanguages = { navController.navigate(ScannerRoute.OCR_LANGUAGES) },
             )
@@ -134,6 +140,33 @@ fun ScannerNavHost(
             )
         }
         composable(
+            route = ScannerRoute.FILTERS,
+            arguments = listOf(
+                navArgument(ScannerRoute.FILTERS_ARG_DOC_ID) {
+                    type = NavType.LongType
+                },
+                navArgument(ScannerRoute.FILTERS_ARG_PAGE_INDEX) {
+                    type = NavType.IntType
+                },
+            ),
+        ) {
+            FilterRoute(
+                onBack = { navController.navigateUp() },
+            )
+        }
+        composable(
+            route = ScannerRoute.PDF_VIEWER,
+            arguments = listOf(
+                navArgument(ScannerRoute.PDF_VIEWER_ARG_ID) {
+                    type = NavType.LongType
+                },
+            ),
+        ) {
+            PdfViewerRoute(
+                onBack = { navController.navigateUp() },
+            )
+        }
+        composable(
             route = ScannerRoute.MERGE,
             arguments = listOf(
                 navArgument(ScannerRoute.MERGE_ARG_IDS) {
@@ -147,9 +180,6 @@ fun ScannerNavHost(
                     navController.popBackStack(ScannerRoute.HOME, inclusive = false)
                 },
             )
-        }
-        if (BuildConfig.DEBUG) {
-            registerDebugRoutes(navController)
         }
     }
 }

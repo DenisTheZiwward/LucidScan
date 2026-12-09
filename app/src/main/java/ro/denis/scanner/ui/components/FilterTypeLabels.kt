@@ -8,10 +8,10 @@ import ro.denis.scanner.domain.model.FilterType
 @StringRes
 fun FilterType.labelResId(): Int = when (this) {
     FilterType.ORIGINAL -> R.string.filter_original
-    FilterType.ENHANCED -> R.string.filter_enhanced
-    FilterType.SHARP_COLOR -> R.string.filter_sharp_color
-    FilterType.GRAYSCALE -> R.string.filter_grayscale
-    FilterType.BLACK_AND_WHITE -> R.string.filter_bw
-    FilterType.SHARP_BW -> R.string.filter_sharp_bw
-    FilterType.NO_SHADOWS -> R.string.filter_no_shadows
+    FilterType.LUMINA -> R.string.filter_lumina
+    FilterType.CLAR -> R.string.filter_clar
+    FilterType.LUCID -> R.string.filter_lucid
+    FilterType.CURAT -> R.string.filter_curat
+    FilterType.CERNEALA -> R.string.filter_cerneala
+    FilterType.GRI -> R.string.filter_gri
 }

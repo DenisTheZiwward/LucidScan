@@ -176,7 +176,8 @@ class CropViewModelTest {
 
     private class FakePageFilterProcessor : PageFilterProcessor {
         override suspend fun generatePreviews(sourceFile: File, maxDimensionPx: Int): Map<FilterType, Bitmap> = emptyMap()
-        override suspend fun processFullResolution(sourceFile: File, targetFile: File, filter: FilterType): Boolean = true
+        override suspend fun generateSinglePreview(sourceFile: File, filter: FilterType, intensity: Int, maxDimensionPx: Int): Bitmap? = null
+        override suspend fun processFullResolution(sourceFile: File, targetFile: File, filter: FilterType, intensity: Int): Boolean = true
     }
 
     private class FakeDocumentRepository : DocumentRepository {

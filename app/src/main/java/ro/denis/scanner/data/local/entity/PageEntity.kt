@@ -30,6 +30,7 @@ data class PageEntity(
     val originalPath: String,
     val processedPath: String? = null,
     val filter: String = FilterType.ORIGINAL.name,
+    val filterIntensity: Int = 60,
     val rotation: Int = 0,
     val ocrText: String? = null,
     val croppedPath: String? = null,

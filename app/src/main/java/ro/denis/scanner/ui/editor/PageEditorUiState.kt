@@ -1,9 +1,7 @@
 package ro.denis.scanner.ui.editor
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.ImageBitmap
 import ro.denis.scanner.domain.model.Document
-import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.OcrLanguage
 import ro.denis.scanner.domain.model.Page
@@ -20,13 +18,6 @@ data class PageEditorUiState(
     val isBusy: Boolean = false,
     val showRenameSheet: Boolean = false,
     val showDeleteDocumentSheet: Boolean = false,
-    val showFiltersSheet: Boolean = false,
-    val applyFilterToAllPages: Boolean = false,
-    val filterPreviews: Map<FilterType, ImageBitmap> = emptyMap(),
-    val isGeneratingPreviews: Boolean = false,
-    val isApplyingFilter: Boolean = false,
-    val filterProgressDone: Int = 0,
-    val filterProgressTotal: Int = 0,
     val showExportSheet: Boolean = false,
     val exportFileName: String = "",
     val exportFileNameError: FileNameValidationError? = null,

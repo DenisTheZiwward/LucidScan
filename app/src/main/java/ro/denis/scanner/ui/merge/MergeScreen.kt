@@ -16,6 +16,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -40,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,18 +59,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -209,6 +219,7 @@ fun MergeRoute(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         loadThumbnail = viewModel::loadThumbnail,
+        loadHighResPage = viewModel::loadHighResPage,
         onBack = onBack,
         onMoveSource = viewModel::onMoveSource,
         onMovePage = viewModel::onMovePage,
@@ -233,6 +244,7 @@ fun MergeScreen(
     uiState: MergeUiState,
     snackbarHostState: SnackbarHostState,
     loadThumbnail: suspend (sourceUri: String, pageIndex: Int) -> android.graphics.Bitmap?,
+    loadHighResPage: suspend (sourceUri: String, pageIndex: Int) -> android.graphics.Bitmap?,
     onBack: () -> Unit,
     onMoveSource: (fromIndex: Int, toIndex: Int) -> Unit,
     onMovePage: (fromIndex: Int, toIndex: Int) -> Unit,
@@ -257,6 +269,7 @@ fun MergeScreen(
     }
 
     val haptic = LocalHapticFeedback.current
+    var zoomedPage by remember { mutableStateOf<MergePageItem?>(null) }
 
     LiquidGlassContainer(modifier = modifier.fillMaxSize()) { hazeState ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -266,7 +279,11 @@ fun MergeScreen(
                     .navigationBarsPadding(),
             ) {
                 GlassTopBar(
-                    title = stringResource(R.string.merge_title),
+                    title = if (uiState.sources.size <= 1) {
+                        stringResource(R.string.pdf_editor_title)
+                    } else {
+                        stringResource(R.string.merge_title)
+                    },
                     navigationIcon = {
                         GlassIconButton(
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -303,58 +320,60 @@ fun MergeScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // Reorderable source PDFs strip
-                            GlassSurface(
-                                cornerRadius = 20.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                            ) {
-                                Column(
+                            if (uiState.sources.size > 1) {
+                                // Reorderable source PDFs strip
+                                GlassSurface(
+                                    cornerRadius = 20.dp,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        .padding(horizontal = 20.dp),
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.merge_sources_header),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                    )
-                                    LazyRow(
-                                        state = sourceListState,
-                                        contentPadding = PaddingValues(horizontal = 14.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        items(
-                                            items = uiState.sources,
-                                            key = { it.documentId },
-                                        ) { source ->
-                                            val activeCount = uiState.pages.count {
-                                                it.sourceDocumentId == source.documentId
-                                            }
-                                            ReorderableItem(
-                                                state = reorderableSourceState,
-                                                key = source.documentId,
-                                            ) { isDragging ->
-                                                SourceOrderChip(
-                                                    source = source,
-                                                    activePageCount = activeCount,
-                                                    isDragging = isDragging,
-                                                    modifier = Modifier.longPressDraggableHandle(
-                                                        onDragStarted = {
-                                                            haptic.performHapticFeedback(
-                                                                HapticFeedbackType.LongPress,
-                                                            )
-                                                        },
-                                                        onDragStopped = {
-                                                            haptic.performHapticFeedback(
-                                                                HapticFeedbackType.TextHandleMove,
-                                                            )
-                                                        },
-                                                    ),
-                                                )
+                                        Text(
+                                            text = stringResource(R.string.merge_sources_header),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 14.dp),
+                                        )
+                                        LazyRow(
+                                            state = sourceListState,
+                                            contentPadding = PaddingValues(horizontal = 14.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            items(
+                                                items = uiState.sources,
+                                                key = { it.documentId },
+                                            ) { source ->
+                                                val activeCount = uiState.pages.count {
+                                                    it.sourceDocumentId == source.documentId
+                                                }
+                                                ReorderableItem(
+                                                    state = reorderableSourceState,
+                                                    key = source.documentId,
+                                                ) { isDragging ->
+                                                    SourceOrderChip(
+                                                        source = source,
+                                                        activePageCount = activeCount,
+                                                        isDragging = isDragging,
+                                                        modifier = Modifier.longPressDraggableHandle(
+                                                            onDragStarted = {
+                                                                haptic.performHapticFeedback(
+                                                                    HapticFeedbackType.LongPress,
+                                                                )
+                                                            },
+                                                            onDragStopped = {
+                                                                haptic.performHapticFeedback(
+                                                                    HapticFeedbackType.TextHandleMove,
+                                                                )
+                                                            },
+                                                        ),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -416,6 +435,7 @@ fun MergeScreen(
                                             positionNumber = index + 1,
                                             isDragging = isDragging,
                                             loadThumbnail = loadThumbnail,
+                                            onTapPage = { zoomedPage = item },
                                             onRotateClick = {
                                                 haptic.performHapticFeedback(
                                                     HapticFeedbackType.TextHandleMove,
@@ -502,6 +522,15 @@ fun MergeScreen(
                 onCancelClick = onCancelMergeClick,
                 onDismissRequest = onDismissExport,
             )
+
+            val activeZoomItem = zoomedPage
+            if (activeZoomItem != null) {
+                MergePageZoomOverlay(
+                    item = activeZoomItem,
+                    loadHighResPage = loadHighResPage,
+                    onDismiss = { zoomedPage = null },
+                )
+            }
         }
     }
 }
@@ -570,6 +599,7 @@ private fun MergePageTile(
     positionNumber: Int,
     isDragging: Boolean,
     loadThumbnail: suspend (sourceUri: String, pageIndex: Int) -> android.graphics.Bitmap?,
+    onTapPage: () -> Unit,
     onRotateClick: () -> Unit,
     onDeleteClick: () -> Unit,
     dragModifier: Modifier = Modifier,
@@ -630,7 +660,8 @@ private fun MergePageTile(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White),
+                        .background(Color.White)
+                        .clickable(role = Role.Button, onClick = onTapPage),
                     contentAlignment = Alignment.Center,
                 ) {
                     val bmp = thumbnailBitmap
@@ -761,6 +792,95 @@ private fun PageTileActionIcon(
             contentDescription = contentDescription,
             tint = Color.White,
             modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun MergePageZoomOverlay(
+    item: MergePageItem,
+    loadHighResPage: suspend (sourceUri: String, pageIndex: Int) -> android.graphics.Bitmap?,
+    onDismiss: () -> Unit,
+) {
+    var zoomScale by remember(item.id) { mutableFloatStateOf(1f) }
+    var panOffset by remember(item.id) { mutableStateOf(Offset.Zero) }
+    val blockBg = remember { MutableInteractionSource() }
+
+    val highResBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = item.sourceUri,
+        key2 = item.sourcePageIndex,
+    ) {
+        value = loadHighResPage(item.sourceUri, item.sourcePageIndex)?.asImageBitmap()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.88f))
+            .clickable(interactionSource = blockBg, indication = null, onClick = {})
+            .pointerInput(item.id) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val nextScale = (zoomScale * zoom).coerceIn(1f, 5f)
+                    zoomScale = nextScale
+                    panOffset = if (nextScale <= 1.02f) {
+                        Offset.Zero
+                    } else {
+                        val maxOffset = 900f * (nextScale - 1f)
+                        Offset(
+                            x = (panOffset.x + pan.x).coerceIn(-maxOffset, maxOffset),
+                            y = (panOffset.y + pan.y).coerceIn(-maxOffset, maxOffset),
+                        )
+                    }
+                }
+            }
+            .pointerInput(item.id) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (zoomScale > 1.2f) {
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
+                        } else {
+                            zoomScale = 2.4f
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val bmp = highResBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = "${item.sourceName} #${item.sourcePageIndex + 1}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp)
+                    .graphicsLayer {
+                        scaleX = zoomScale
+                        scaleY = zoomScale
+                        translationX = panOffset.x
+                        translationY = panOffset.y
+                        rotationZ = item.rotationDegrees.toFloat()
+                    },
+            )
+        } else {
+            CircularProgressIndicator(
+                color = ScannerColors.ElectricCyan,
+                modifier = Modifier.size(36.dp),
+            )
+        }
+
+        GlassIconButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = stringResource(R.string.reorder_close),
+            onClick = onDismiss,
+            size = 44.dp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(16.dp),
         )
     }
 }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.opencv.android.Utils
@@ -17,15 +18,18 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * OpenCV implementation of [PageFilterProcessor].
- *
- * All CPU-intensive decoding, OpenCV filtering, and encoding run off the main thread on
- * [Dispatchers.Default], leaving original captured files untouched.
+ * OpenCV implementation of [PageFilterProcessor] with cached ~1200px live previews keyed by
+ * `page+filter+intensity`. All decoding, OpenCV math, and encoding run on [Dispatchers.Default].
  */
 @Singleton
 class DocumentFilterEngine @Inject constructor(
     private val openCvInitializer: OpenCvInitializer,
 ) : PageFilterProcessor {
+
+    private val previewCache = object : LruCache<String, Bitmap>(PREVIEW_CACHE_KB) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            max(1, value.byteCount / 1024)
+    }
 
     override suspend fun generatePreviews(
         sourceFile: File,
@@ -68,10 +72,57 @@ class DocumentFilterEngine @Inject constructor(
         }
     }
 
+    override suspend fun generateSinglePreview(
+        sourceFile: File,
+        filter: FilterType,
+        intensity: Int,
+        maxDimensionPx: Int,
+    ): Bitmap? = withContext(Dispatchers.Default) {
+        if (!sourceFile.exists() || !openCvInitializer.ensureInitialized()) {
+            return@withContext null
+        }
+
+        val safeIntensity = intensity.coerceIn(0, 100)
+        val effectiveIntensityKey = if (filter == FilterType.ORIGINAL) 0 else safeIntensity
+        val cacheKey =
+            "${sourceFile.absolutePath}:${sourceFile.lastModified()}:$filter:$effectiveIntensityKey:$maxDimensionPx"
+        previewCache.get(cacheKey)?.let { cached ->
+            if (!cached.isRecycled) return@withContext cached
+        }
+
+        val baseBitmap = decodeOrientedBitmap(sourceFile, maxDimensionPx) ?: return@withContext null
+        if (filter == FilterType.ORIGINAL) {
+            previewCache.put(cacheKey, baseBitmap)
+            return@withContext baseBitmap
+        }
+
+        val srcMat = Mat()
+        var outMat: Mat? = null
+        try {
+            Utils.bitmapToMat(baseBitmap, srcMat)
+            outMat = DocumentFilters.apply(srcMat, filter, safeIntensity)
+            val resultBitmap = Bitmap.createBitmap(
+                outMat.cols(),
+                outMat.rows(),
+                Bitmap.Config.ARGB_8888,
+            )
+            Utils.matToBitmap(outMat, resultBitmap)
+            previewCache.put(cacheKey, resultBitmap)
+            resultBitmap
+        } finally {
+            outMat?.release()
+            srcMat.release()
+            if (!baseBitmap.isRecycled) {
+                baseBitmap.recycle()
+            }
+        }
+    }
+
     override suspend fun processFullResolution(
         sourceFile: File,
         targetFile: File,
         filter: FilterType,
+        intensity: Int,
     ): Boolean = withContext(Dispatchers.Default) {
         if (!sourceFile.exists() || !openCvInitializer.ensureInitialized()) {
             return@withContext false
@@ -86,7 +137,7 @@ class DocumentFilterEngine @Inject constructor(
         try {
             targetFile.parentFile?.mkdirs()
             Utils.bitmapToMat(sourceBitmap, srcMat)
-            outMat = DocumentFilters.apply(srcMat, filter)
+            outMat = DocumentFilters.apply(srcMat, filter, intensity.coerceIn(0, 100))
 
             resultBitmap = Bitmap.createBitmap(
                 outMat.cols(),
@@ -208,6 +259,7 @@ class DocumentFilterEngine @Inject constructor(
     }
 
     private companion object {
+        const val PREVIEW_CACHE_KB = 48 * 1024
         const val MAX_PROCESSING_DIMENSION_PX = 4096
         const val OUTPUT_JPEG_QUALITY = 92
     }

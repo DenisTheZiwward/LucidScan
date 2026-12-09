@@ -146,6 +146,9 @@ class MergeViewModel @Inject constructor(
     suspend fun loadThumbnail(sourceUri: String, pageIndex: Int): Bitmap? =
         thumbnailLoader.loadThumbnail(sourceUri, pageIndex)
 
+    suspend fun loadHighResPage(sourceUri: String, pageIndex: Int): Bitmap? =
+        thumbnailLoader.loadThumbnail(sourceUri, pageIndex, targetWidthPx = HIGH_RES_PREVIEW_WIDTH_PX)
+
     fun onMoveSource(fromIndex: Int, toIndex: Int) {
         _uiState.update { current ->
             val sources = current.sources
@@ -392,5 +395,6 @@ class MergeViewModel @Inject constructor(
 
     private companion object {
         const val UNDO_TIMEOUT_MS = 5_000L
+        const val HIGH_RES_PREVIEW_WIDTH_PX = 1400
     }
 }

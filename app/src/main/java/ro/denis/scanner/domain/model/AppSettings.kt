@@ -5,7 +5,7 @@ import ro.denis.scanner.domain.usecase.DocumentNameFormatter
 /** User-configurable defaults persisted offline via Jetpack DataStore. */
 data class AppSettings(
     val nameTemplate: String = DocumentNameFormatter.DEFAULT_TEMPLATE,
-    val defaultFilter: FilterType = FilterType.ORIGINAL,
+    val defaultFilter: FilterType = FilterType.LUCID,
     val defaultQuality: PdfQuality = PdfQuality.MEDIUM,
     val defaultPageSize: PdfPageSize = PdfPageSize.ORIGINAL,
     val ocrEngine: OcrEngine = OcrEngine.RAPID,

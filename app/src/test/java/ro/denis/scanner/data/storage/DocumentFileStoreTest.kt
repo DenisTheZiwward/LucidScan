@@ -24,8 +24,9 @@ class DocumentFileStoreTest {
         val processed = store.createProcessedPageFile(
             docId = 42L,
             pageId = 7L,
-            filter = FilterType.ENHANCED,
+            filter = FilterType.LUCID,
             rotation = 90,
+            intensity = 60,
         )
         processed.writeText("filtered-copy")
 
@@ -34,7 +35,7 @@ class DocumentFileStoreTest {
             original.path,
         )
         assertEquals(
-            File(tempFolder.root, "documents/42/processed/page_7_enhanced_r90.jpg").path,
+            File(tempFolder.root, "documents/42/processed/page_7_lucid_i60_r90.jpg").path,
             processed.path,
         )
         assertTrue(original.exists())
@@ -51,7 +52,7 @@ class DocumentFileStoreTest {
         val processed = store.createProcessedPageFile(
             docId = 9L,
             pageId = 1L,
-            filter = FilterType.BLACK_AND_WHITE,
+            filter = FilterType.CERNEALA,
             rotation = 0,
         ).apply {
             writeText("bw")

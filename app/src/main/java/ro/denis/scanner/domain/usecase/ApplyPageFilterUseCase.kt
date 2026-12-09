@@ -34,11 +34,14 @@ class ApplyPageFilterUseCase internal constructor(
     suspend fun applyToPage(
         page: Page,
         filter: FilterType,
+        intensity: Int = Page.DEFAULT_FILTER_INTENSITY,
     ): Result<Page> = withContext(ioDispatcher) {
         val oldProcessedPath = page.processedPath
+        val safeIntensity = intensity.coerceIn(0, 100)
         if (filter == FilterType.ORIGINAL) {
             val updated = page.copy(
                 filter = FilterType.ORIGINAL,
+                filterIntensity = Page.DEFAULT_FILTER_INTENSITY,
                 processedPath = null,
                 ocrText = null,
             )
@@ -52,11 +55,13 @@ class ApplyPageFilterUseCase internal constructor(
             pageId = page.id,
             filter = filter,
             rotation = 0,
+            intensity = safeIntensity,
         )
         val ok = filterProcessor.processFullResolution(
             sourceFile = File(page.editableSourcePath),
             targetFile = targetFile,
             filter = filter,
+            intensity = safeIntensity,
         )
         if (!ok) {
             targetFile.delete()
@@ -65,6 +70,7 @@ class ApplyPageFilterUseCase internal constructor(
 
         val updated = page.copy(
             filter = filter,
+            filterIntensity = safeIntensity,
             processedPath = targetFile.absolutePath,
             ocrText = null,
         )
@@ -78,11 +84,12 @@ class ApplyPageFilterUseCase internal constructor(
     suspend fun applyToAllPages(
         pages: List<Page>,
         filter: FilterType,
+        intensity: Int = Page.DEFAULT_FILTER_INTENSITY,
         onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
     ): Result<Unit> {
         val total = pages.size
         pages.forEachIndexed { index, page ->
-            val result = applyToPage(page, filter)
+            val result = applyToPage(page, filter, intensity)
             if (result.isFailure) {
                 return Result.failure(
                     result.exceptionOrNull() ?: IllegalStateException("Batch filter failed"),

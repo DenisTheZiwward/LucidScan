@@ -2,7 +2,6 @@ package ro.denis.scanner.ui.home
 
 import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,7 +18,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
-import ro.denis.scanner.data.seed.DebugSeeder
 import ro.denis.scanner.data.storage.PdfAvailabilityChecker
 import ro.denis.scanner.domain.model.Document
 import ro.denis.scanner.domain.model.PdfExportOptions
@@ -34,18 +32,26 @@ import javax.inject.Inject
 sealed interface HomeEvent {
     data class NavigateToEditor(val documentId: Long) : HomeEvent
     data class NavigateToMerge(val documentIds: List<Long>) : HomeEvent
-    data class OpenExternalPdf(val uri: Uri, val title: String) : HomeEvent
+    data class NavigateToPdfViewer(val documentId: Long) : HomeEvent
+    data class OpenPdfWith(val uriString: String, val title: String) : HomeEvent
+    data class SharePdf(val uriString: String, val title: String) : HomeEvent
     data class ShowMessage(@param:StringRes val messageResId: Int) : HomeEvent
 }
 
+private enum class PendingPdfAction {
+    PREVIEW,
+    OPEN_WITH,
+    SHARE,
+}
+
 /**
- * ViewModel backing the Home document list, search, ordered multi-select, external PDF import,
- * rename, batch delete, and pre-merge export check.
+ * ViewModel backing the Home document list, search, ordered multi-select, card actions
+ * (`Previzualizare`, `Deschide cu...`, `Trimite`, rename, delete), external PDF import, and
+ * pre-merge export check.
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: DocumentRepository,
-    private val debugSeeder: DebugSeeder,
     private val importScannedPagesUseCase: ImportScannedPagesUseCase,
     private val importExternalPdfUseCase: ImportExternalPdfUseCase,
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
@@ -54,12 +60,13 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
-    private val seededReady = MutableStateFlow(false)
     private val isImporting = MutableStateFlow(false)
     private val selectedDocumentIds = MutableStateFlow<List<Long>>(emptyList())
+    private val menuDocument = MutableStateFlow<Document?>(null)
     private val renameDocument = MutableStateFlow<Document?>(null)
     private val deleteDocuments = MutableStateFlow<List<Document>>(emptyList())
     private val unexportedForMerge = MutableStateFlow<List<Document>>(emptyList())
+    private val missingPdfDocument = MutableStateFlow<Document?>(null)
     private val isExportingForMerge = MutableStateFlow(false)
 
     private var pendingMergeOrderedIds: List<Long> = emptyList()
@@ -75,27 +82,29 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = combine(
         documentsFlow,
         searchQuery,
-        seededReady,
         isImporting,
         selectedDocumentIds,
+        menuDocument,
         renameDocument,
         deleteDocuments,
         unexportedForMerge,
+        missingPdfDocument,
         isExportingForMerge,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val docs = values[0] as List<Document>
         val query = values[1] as String
-        val ready = values[2] as Boolean
-        val importing = values[3] as Boolean
+        val importing = values[2] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val selectedIds = values[4] as List<Long>
+        val selectedIds = values[3] as List<Long>
+        val menuDoc = values[4] as Document?
         val renameDoc = values[5] as Document?
         @Suppress("UNCHECKED_CAST")
         val deleteDocs = values[6] as List<Document>
         @Suppress("UNCHECKED_CAST")
         val unexportedDocs = values[7] as List<Document>
-        val exportingMerge = values[8] as Boolean
+        val missingDoc = values[8] as Document?
+        val exportingMerge = values[9] as Boolean
 
         val existingIds = docs.map { it.id }.toSet()
         val validSelection = if (query.isBlank()) {
@@ -107,12 +116,14 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             documents = docs,
             searchQuery = query,
-            isLoading = !ready,
+            isLoading = false,
             isImporting = importing,
             selectedDocumentIds = validSelection,
+            menuDocument = menuDoc,
             renameDocument = renameDoc,
             deleteDocuments = deleteDocs,
             unexportedForMerge = unexportedDocs,
+            missingPdfDocument = missingDoc,
             isExportingForMerge = exportingMerge,
         )
     }.stateIn(
@@ -121,18 +132,12 @@ class HomeViewModel @Inject constructor(
         initialValue = HomeUiState(),
     )
 
-    init {
-        viewModelScope.launch {
-            debugSeeder.seedIfNeeded()
-            seededReady.value = true
-        }
-    }
-
     fun onSearchQueryChange(query: String) {
         searchQuery.value = query
     }
 
     fun onDocumentLongPress(document: Document) {
+        menuDocument.value = null
         val current = selectedDocumentIds.value
         selectedDocumentIds.value = if (current.isEmpty()) {
             listOf(document.id)
@@ -158,10 +163,129 @@ class HomeViewModel @Inject constructor(
             val storedPages = repository.getStoredPageCount(document.id)
             if (storedPages > 0 || document.pdfUri.isNullOrBlank()) {
                 _events.tryEmit(HomeEvent.NavigateToEditor(document.id))
+            } else if (pdfAvailabilityChecker.isReadablePdf(document.pdfUri)) {
+                // Imported or merged PDFs open directly in the in-app PDF page editor (MergeScreen).
+                _events.tryEmit(HomeEvent.NavigateToMerge(listOf(document.id)))
             } else {
-                _events.tryEmit(HomeEvent.OpenExternalPdf(document.pdfUri.toUri(), document.name))
+                missingPdfDocument.value = document
             }
         }
+    }
+
+    fun onOpenCardMenu(document: Document) {
+        if (selectedDocumentIds.value.isNotEmpty()) return
+        menuDocument.value = document
+    }
+
+    fun onDismissCardMenu() {
+        menuDocument.value = null
+    }
+
+    fun onPreviewDocument(document: Document) {
+        menuDocument.value = null
+        runPdfActionWithAutoExport(document, PendingPdfAction.PREVIEW)
+    }
+
+    fun onOpenWithDocument(document: Document) {
+        menuDocument.value = null
+        runPdfActionWithAutoExport(document, PendingPdfAction.OPEN_WITH)
+    }
+
+    fun onShareDocument(document: Document) {
+        menuDocument.value = null
+        runPdfActionWithAutoExport(document, PendingPdfAction.SHARE)
+    }
+
+    fun onRequestRenameFromMenu(document: Document) {
+        menuDocument.value = null
+        renameDocument.value = document
+    }
+
+    fun onRequestDeleteFromMenu(document: Document) {
+        menuDocument.value = null
+        deleteDocuments.value = listOf(document)
+    }
+
+    fun onDismissMissingPdfDialog() {
+        missingPdfDocument.value = null
+    }
+
+    fun onReexportMissingDocument(document: Document) {
+        missingPdfDocument.value = null
+        viewModelScope.launch {
+            val storedPages = repository.getStoredPageCount(document.id)
+            if (storedPages > 0) {
+                exportDocumentWithDefaults(document, forShare = false)?.let {
+                    _events.tryEmit(HomeEvent.NavigateToPdfViewer(document.id))
+                }
+            } else {
+                _events.tryEmit(HomeEvent.ShowMessage(R.string.pdf_missing_error))
+            }
+        }
+    }
+
+    private fun runPdfActionWithAutoExport(document: Document, action: PendingPdfAction) {
+        viewModelScope.launch {
+            val readableExisting = pdfAvailabilityChecker.isReadablePdf(document.pdfUri)
+            val targetUri = if (readableExisting && !document.pdfUri.isNullOrBlank()) {
+                document.pdfUri
+            } else {
+                val storedPages = repository.getStoredPageCount(document.id)
+                if (storedPages <= 0) {
+                    missingPdfDocument.value = document
+                    return@launch
+                }
+                exportDocumentWithDefaults(
+                    document = document,
+                    forShare = action == PendingPdfAction.SHARE,
+                ) ?: return@launch
+            }
+
+            when (action) {
+                PendingPdfAction.PREVIEW -> {
+                    _events.tryEmit(HomeEvent.NavigateToPdfViewer(document.id))
+                }
+
+                PendingPdfAction.OPEN_WITH -> {
+                    _events.tryEmit(HomeEvent.OpenPdfWith(targetUri, document.name))
+                }
+
+                PendingPdfAction.SHARE -> {
+                    _events.tryEmit(HomeEvent.SharePdf(targetUri, document.name))
+                }
+            }
+        }
+    }
+
+    private suspend fun exportDocumentWithDefaults(
+        document: Document,
+        forShare: Boolean,
+    ): String? {
+        val pages = repository.observePages(document.id).first()
+        if (pages.isEmpty()) {
+            _events.tryEmit(HomeEvent.ShowMessage(R.string.home_merge_export_error))
+            return null
+        }
+        isExportingForMerge.value = true
+        val settings = settingsRepository.settings.first()
+        val options = PdfExportOptions(
+            pageSize = settings.defaultPageSize,
+            quality = settings.defaultQuality,
+            enableOcr = false,
+        )
+        val result = if (forShare) {
+            exportDocumentPdfUseCase.sharePdf(document.id, pages, document.name, options)
+        } else {
+            exportDocumentPdfUseCase.savePdf(document.id, pages, document.name, options)
+        }
+        isExportingForMerge.value = false
+        return result.fold(
+            onSuccess = { it.uri },
+            onFailure = {
+                _events.tryEmit(HomeEvent.ShowMessage(R.string.home_merge_export_error))
+                null
+            },
+        )
     }
 
     fun onClearSelection() {

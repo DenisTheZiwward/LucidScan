@@ -1,11 +1,8 @@
 package ro.denis.scanner.ui.editor
 
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.core.net.toUri
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,8 +24,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
+import ro.denis.scanner.data.storage.PdfAvailabilityChecker
 import ro.denis.scanner.domain.model.Document
-import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.OcrLanguageCatalog
 import ro.denis.scanner.domain.model.OcrLanguageDownloadState
@@ -40,9 +37,7 @@ import ro.denis.scanner.domain.repository.DocumentRepository
 import ro.denis.scanner.domain.repository.OcrLanguageRepository
 import ro.denis.scanner.domain.repository.SettingsRepository
 import ro.denis.scanner.domain.usecase.AppendScannedPagesUseCase
-import ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase
 import ro.denis.scanner.domain.usecase.ExportDocumentPdfUseCase
-import ro.denis.scanner.processing.filters.PageFilterProcessor
 import ro.denis.scanner.processing.ocr.PageOcrEngine
 import ro.denis.scanner.processing.pdf.FileNameValidationError
 import ro.denis.scanner.processing.pdf.PdfFileNameValidator
@@ -62,19 +57,11 @@ sealed interface PageEditorEvent {
     data object DismissUndoSnackbar : PageEditorEvent
     data class ScrollToPage(val index: Int) : PageEditorEvent
     data class CopyTextToClipboard(val text: String) : PageEditorEvent
-    data class SharePdf(val uri: Uri, val displayFileName: String) : PageEditorEvent
+    data class NavigateToPdfViewer(val documentId: Long) : PageEditorEvent
+    data class OpenPdfWith(val uriString: String, val displayFileName: String) : PageEditorEvent
+    data class SharePdf(val uriString: String, val displayFileName: String) : PageEditorEvent
     data object NavigateBack : PageEditorEvent
 }
-
-private data class FilterUiStateSlice(
-    val showSheet: Boolean = false,
-    val applyToAll: Boolean = false,
-    val previews: Map<FilterType, ImageBitmap> = emptyMap(),
-    val isGeneratingPreviews: Boolean = false,
-    val isApplying: Boolean = false,
-    val progressDone: Int = 0,
-    val progressTotal: Int = 0,
-)
 
 private data class ExportUiStateSlice(
     val showSheet: Boolean = false,
@@ -92,20 +79,19 @@ private data class ExportUiStateSlice(
 )
 
 /**
- * ViewModel managing page rotation, recropping, deletion with 5s Undo, appending, renaming,
- * OpenCV filter previews/application, and offline PDF export.
+ * ViewModel managing page rotation, deletion with 5s Undo, appending, renaming, offline OCR copy,
+ * quick PDF preview/open-with/share, and offline PDF export.
  */
 @HiltViewModel
 class PageEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: DocumentRepository,
     private val appendScannedPagesUseCase: AppendScannedPagesUseCase,
-    private val filterProcessor: PageFilterProcessor,
-    private val applyPageFilterUseCase: ApplyPageFilterUseCase,
     private val exportDocumentPdfUseCase: ExportDocumentPdfUseCase,
     private val settingsRepository: SettingsRepository,
     private val pageOcrEngine: PageOcrEngine,
     private val ocrLanguageRepository: OcrLanguageRepository,
+    private val pdfAvailabilityChecker: PdfAvailabilityChecker,
 ) : ViewModel() {
 
     val documentId: Long = checkNotNull(
@@ -115,7 +101,6 @@ class PageEditorViewModel @Inject constructor(
     private val isBusy = MutableStateFlow(false)
     private val showRenameSheet = MutableStateFlow(false)
     private val showDeleteDocumentSheet = MutableStateFlow(false)
-    private val filterState = MutableStateFlow(FilterUiStateSlice())
     private val exportState = MutableStateFlow(ExportUiStateSlice())
 
     private val _events = MutableSharedFlow<PageEditorEvent>(extraBufferCapacity = 8)
@@ -123,12 +108,8 @@ class PageEditorViewModel @Inject constructor(
 
     private var pendingDeletedPage: Page? = null
     private var undoExpiryJob: Job? = null
-    private var previewJob: Job? = null
-    private var applyFilterJob: Job? = null
     private var estimateJob: Job? = null
     private var exportJob: Job? = null
-    private var cachedPreviewKey: String? = null
-    private var rawPreviewBitmaps: Map<FilterType, Bitmap> = emptyMap()
 
     val uiState: StateFlow<PageEditorUiState> = combine(
         repository.observeDocument(documentId),
@@ -136,7 +117,6 @@ class PageEditorViewModel @Inject constructor(
         isBusy,
         showRenameSheet,
         showDeleteDocumentSheet,
-        filterState,
         exportState,
         ocrLanguageRepository.states,
     ) { values ->
@@ -147,10 +127,9 @@ class PageEditorViewModel @Inject constructor(
         val busy = values[2] as Boolean
         val renameVisible = values[3] as Boolean
         val deleteVisible = values[4] as Boolean
-        val filters = values[5] as FilterUiStateSlice
-        val export = values[6] as ExportUiStateSlice
+        val export = values[5] as ExportUiStateSlice
         @Suppress("UNCHECKED_CAST")
-        val ocrStates = values[7] as Map<String, OcrLanguageDownloadState>
+        val ocrStates = values[6] as Map<String, OcrLanguageDownloadState>
 
         val downloadedLanguages = OcrLanguageCatalog.recognitionLanguages.filter { language ->
             ocrStates[language.code] is OcrLanguageDownloadState.Downloaded
@@ -172,13 +151,6 @@ class PageEditorViewModel @Inject constructor(
             isBusy = busy,
             showRenameSheet = renameVisible,
             showDeleteDocumentSheet = deleteVisible,
-            showFiltersSheet = filters.showSheet,
-            applyFilterToAllPages = filters.applyToAll,
-            filterPreviews = filters.previews,
-            isGeneratingPreviews = filters.isGeneratingPreviews,
-            isApplyingFilter = filters.isApplying,
-            filterProgressDone = filters.progressDone,
-            filterProgressTotal = filters.progressTotal,
             showExportSheet = export.showSheet,
             exportFileName = export.fileName,
             exportFileNameError = export.fileNameError,
@@ -221,101 +193,6 @@ class PageEditorViewModel @Inject constructor(
     fun onRotatePage(pageId: Long) {
         viewModelScope.launch {
             repository.rotatePageClockwise(pageId)
-        }
-    }
-
-    fun onOpenFilters(currentPage: Page) {
-        filterState.value = filterState.value.copy(showSheet = true)
-        ensurePreviewsForPage(currentPage)
-    }
-
-    fun onDismissFilters() {
-        filterState.value = filterState.value.copy(showSheet = false)
-    }
-
-    fun onFilterPageChanged(currentPage: Page) {
-        if (filterState.value.showSheet) {
-            ensurePreviewsForPage(currentPage)
-        }
-    }
-
-    fun onToggleApplyFilterToAll(enabled: Boolean, currentPage: Page?) {
-        filterState.value = filterState.value.copy(applyToAll = enabled)
-        if (enabled && currentPage != null) {
-            val targets = uiState.value.pages.filter { it.filter != currentPage.filter }
-            if (targets.isNotEmpty()) {
-                launchFilterApplication(currentPage.filter, targets)
-            }
-        }
-    }
-
-    fun onSelectFilter(filter: FilterType, currentPage: Page) {
-        val applyToAll = filterState.value.applyToAll
-        val targets = if (applyToAll) {
-            uiState.value.pages
-        } else {
-            listOf(currentPage)
-        }
-        launchFilterApplication(filter, targets)
-    }
-
-    private fun launchFilterApplication(
-        filter: FilterType,
-        targets: List<Page>,
-    ) {
-        if (targets.isEmpty()) return
-        applyFilterJob?.cancel()
-        applyFilterJob = viewModelScope.launch {
-            filterState.value = filterState.value.copy(
-                isApplying = true,
-                progressDone = 0,
-                progressTotal = targets.size,
-            )
-            val result = if (targets.size == 1) {
-                applyPageFilterUseCase.applyToPage(targets.first(), filter).map { Unit }
-            } else {
-                applyPageFilterUseCase.applyToAllPages(targets, filter) { done, total ->
-                    filterState.value = filterState.value.copy(
-                        progressDone = done,
-                        progressTotal = total,
-                    )
-                }
-            }
-            filterState.value = filterState.value.copy(
-                isApplying = false,
-                progressDone = 0,
-                progressTotal = 0,
-            )
-            if (result.isFailure) {
-                _events.tryEmit(PageEditorEvent.ShowMessage(R.string.filters_error))
-            }
-        }
-    }
-
-    private fun ensurePreviewsForPage(page: Page) {
-        val sourceFile = File(page.editableSourcePath)
-        val key = "${page.id}:${sourceFile.absolutePath}:${sourceFile.lastModified()}"
-        if (key == cachedPreviewKey && filterState.value.previews.isNotEmpty()) return
-
-        previewJob?.cancel()
-        cachedPreviewKey = key
-        filterState.value = filterState.value.copy(
-            isGeneratingPreviews = true,
-            previews = emptyMap(),
-        )
-        previewJob = viewModelScope.launch {
-            val generated = filterProcessor.generatePreviews(sourceFile, maxDimensionPx = 400)
-            if (cachedPreviewKey != key) {
-                generated.values.forEach { if (!it.isRecycled) it.recycle() }
-                return@launch
-            }
-            val oldBitmaps = rawPreviewBitmaps
-            rawPreviewBitmaps = generated
-            filterState.value = filterState.value.copy(
-                isGeneratingPreviews = false,
-                previews = generated.mapValues { (_, bmp) -> bmp.asImageBitmap() },
-            )
-            oldBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
         }
     }
 
@@ -386,6 +263,80 @@ class PageEditorViewModel @Inject constructor(
 
     fun onScanLaunchError(@StringRes messageResId: Int) {
         _events.tryEmit(PageEditorEvent.ShowMessage(messageResId))
+    }
+
+    fun onPreviewPdfClicked() {
+        performOverflowPdfAction(OverflowPdfAction.PREVIEW)
+    }
+
+    fun onOpenWithPdfClicked() {
+        performOverflowPdfAction(OverflowPdfAction.OPEN_WITH)
+    }
+
+    fun onShareOverflowPdfClicked() {
+        performOverflowPdfAction(OverflowPdfAction.SHARE)
+    }
+
+    fun onOpenPdfFailed() {
+        _events.tryEmit(PageEditorEvent.ShowMessage(R.string.home_open_pdf_unavailable))
+    }
+
+    private fun performOverflowPdfAction(action: OverflowPdfAction) {
+        val doc = uiState.value.document ?: return
+        val pages = uiState.value.pages
+        if (pages.isEmpty() || isBusy.value) return
+
+        viewModelScope.launch {
+            val readable = pdfAvailabilityChecker.isReadablePdf(doc.pdfUri)
+            val resolvedUri = if (readable && !doc.pdfUri.isNullOrBlank()) {
+                doc.pdfUri
+            } else {
+                isBusy.value = true
+                val settings = settingsRepository.settings.first()
+                val options = PdfExportOptions(
+                    pageSize = settings.defaultPageSize,
+                    quality = settings.defaultQuality,
+                    enableOcr = false,
+                )
+                val result = if (action == OverflowPdfAction.SHARE) {
+                    exportDocumentPdfUseCase.sharePdf(documentId, pages, doc.name, options)
+                } else {
+                    exportDocumentPdfUseCase.savePdf(documentId, pages, doc.name, options)
+                }
+                isBusy.value = false
+                result.fold(
+                    onSuccess = { it.uri },
+                    onFailure = {
+                        _events.tryEmit(PageEditorEvent.ShowMessage(R.string.export_error))
+                        return@launch
+                    },
+                )
+            }
+
+            when (action) {
+                OverflowPdfAction.PREVIEW -> {
+                    _events.tryEmit(PageEditorEvent.NavigateToPdfViewer(documentId))
+                }
+
+                OverflowPdfAction.OPEN_WITH -> {
+                    _events.tryEmit(
+                        PageEditorEvent.OpenPdfWith(
+                            uriString = resolvedUri,
+                            displayFileName = "${doc.name}.pdf",
+                        ),
+                    )
+                }
+
+                OverflowPdfAction.SHARE -> {
+                    _events.tryEmit(
+                        PageEditorEvent.SharePdf(
+                            uriString = resolvedUri,
+                            displayFileName = "${doc.name}.pdf",
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     fun onOpenExport() {
@@ -623,7 +574,7 @@ class PageEditorViewModel @Inject constructor(
                         if (share) {
                             _events.tryEmit(
                                 PageEditorEvent.SharePdf(
-                                    uri = exported.uri.toUri(),
+                                    uriString = exported.uri,
                                     displayFileName = exported.displayFileName,
                                 ),
                             )
@@ -665,12 +616,8 @@ class PageEditorViewModel @Inject constructor(
 
     override fun onCleared() {
         undoExpiryJob?.cancel()
-        previewJob?.cancel()
-        applyFilterJob?.cancel()
         estimateJob?.cancel()
         exportJob?.cancel()
-        rawPreviewBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
-        rawPreviewBitmaps = emptyMap()
         val stale = pendingDeletedPage
         pendingDeletedPage = null
         if (stale != null) {
@@ -679,6 +626,12 @@ class PageEditorViewModel @Inject constructor(
             }
         }
         super.onCleared()
+    }
+
+    private enum class OverflowPdfAction {
+        PREVIEW,
+        OPEN_WITH,
+        SHARE,
     }
 
     companion object {

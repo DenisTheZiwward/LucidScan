@@ -21,7 +21,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import ro.denis.scanner.data.seed.DebugSeeder
 import ro.denis.scanner.data.storage.DocumentFileStore
 import ro.denis.scanner.data.storage.PdfAvailabilityChecker
 import ro.denis.scanner.data.storage.ThumbnailGenerator
@@ -73,9 +72,6 @@ class HomeViewModelTest {
         val fakeSettings = FakeSettingsRepository()
         viewModel = HomeViewModel(
             repository = repository,
-            debugSeeder = object : DebugSeeder {
-                override suspend fun seedIfNeeded() = Unit
-            },
             importScannedPagesUseCase = ImportScannedPagesUseCase(
                 context = dummyContext,
                 repository = repository,
@@ -91,10 +87,18 @@ class HomeViewModelTest {
                             maxDimensionPx: Int,
                         ): Map<FilterType, android.graphics.Bitmap> = emptyMap()
 
+                        override suspend fun generateSinglePreview(
+                            sourceFile: File,
+                            filter: FilterType,
+                            intensity: Int,
+                            maxDimensionPx: Int,
+                        ): android.graphics.Bitmap? = null
+
                         override suspend fun processFullResolution(
                             sourceFile: File,
                             targetFile: File,
                             filter: FilterType,
+                            intensity: Int,
                         ): Boolean = true
                     },
                     ioDispatcher = testDispatcher,
@@ -206,6 +210,29 @@ class HomeViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `tapping imported pdf opens in-app pdf editor and card menu open with exports if needed`() = runTest {
+        repository.storedPageCounts[2L] = 0
+        repository.storedPageCounts[1L] = 2
+        val collectJob = launch { viewModel.uiState.collect {} }
+        val events = mutableListOf<HomeEvent>()
+        val eventJob = launch { viewModel.events.collect { events += it } }
+        advanceUntilIdle()
+
+        val importedDoc = viewModel.uiState.value.documents.first { it.id == 2L }
+        viewModel.onDocumentClick(importedDoc)
+        advanceUntilIdle()
+        assertTrue(events.any { it is HomeEvent.NavigateToMerge && it.documentIds == listOf(2L) })
+
+        val unexportedDoc = viewModel.uiState.value.documents.first { it.id == 1L }
+        viewModel.onOpenWithDocument(unexportedDoc)
+        advanceUntilIdle()
+        assertTrue(events.any { it is HomeEvent.OpenPdfWith && it.title == unexportedDoc.name })
+
+        eventJob.cancel()
+        collectJob.cancel()
+    }
+
     private class FakePdfAvailabilityChecker : PdfAvailabilityChecker {
         override fun isReadablePdf(uriString: String?): Boolean = !uriString.isNullOrBlank()
     }
@@ -249,6 +276,7 @@ class HomeViewModelTest {
 
     private class FakeDocumentRepository : DocumentRepository {
         private val docs = MutableStateFlow<List<Document>>(emptyList())
+        val storedPageCounts = mutableMapOf<Long, Int>()
 
         fun seedDocuments(vararg items: Document) {
             docs.value = items.toList()
@@ -263,7 +291,7 @@ class HomeViewModelTest {
         override suspend fun createDocument(name: String, createdAt: Long): Long = 99L
         override suspend fun createPdfDocument(name: String, pageCount: Int, pdfUri: String, thumbnailPath: String?, createdAt: Long): Long = 99L
         override suspend fun getDocumentById(documentId: Long): Document? = docs.value.firstOrNull { it.id == documentId }
-        override suspend fun getStoredPageCount(documentId: Long): Int = 1
+        override suspend fun getStoredPageCount(documentId: Long): Int = storedPageCounts[documentId] ?: 1
         override suspend fun renameDocument(documentId: Long, newName: String) = Unit
         override suspend fun deleteDocument(documentId: Long) {
             docs.value = docs.value.filterNot { it.id == documentId }

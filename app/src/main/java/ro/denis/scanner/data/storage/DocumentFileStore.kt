@@ -58,9 +58,11 @@ class DocumentFileStore internal constructor(
         pageId: Long,
         filter: FilterType,
         rotation: Int,
+        intensity: Int = 60,
     ): File {
         val normalizedRotation = ((rotation % 360) + 360) % 360
-        val fileName = "page_${pageId}_${filter.name.lowercase()}_r${normalizedRotation}.jpg"
+        val safeIntensity = intensity.coerceIn(0, 100)
+        val fileName = "page_${pageId}_${filter.name.lowercase()}_i${safeIntensity}_r${normalizedRotation}.jpg"
         return File(processedDir(docId), fileName)
     }
 

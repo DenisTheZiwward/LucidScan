@@ -3,7 +3,6 @@
     <string name="app_name">Lucid Scan</string>
     <string name="toggle_on">Activat</string>
     <string name="toggle_off">Dezactivat</string>
-    <string name="open_component_gallery">Galerie componente</string>
 
     <string name="home_search_placeholder">Caută documente sau text</string>
     <string name="home_clear_search">Șterge căutarea</string>
@@ -55,16 +54,22 @@
     <string name="reorder_save_error">Nu am putut salva ordinea paginilor. Încearcă din nou.</string>
 
     <string name="filter_original">Original</string>
-    <string name="filter_enhanced">Îmbunătățit</string>
-    <string name="filter_sharp_color">Color clar</string>
-    <string name="filter_grayscale">Tonuri gri</string>
-    <string name="filter_bw">Alb-negru</string>
-    <string name="filter_sharp_bw">Alb-negru clar</string>
-    <string name="filter_no_shadows">Fără umbre</string>
+    <string name="filter_lumina">Lumină</string>
+    <string name="filter_clar">Clar</string>
+    <string name="filter_lucid">Lucid</string>
+    <string name="filter_curat">Curat</string>
+    <string name="filter_cerneala">Cerneală</string>
+    <string name="filter_gri">Gri</string>
 
-    <string name="filters_sheet_title">Filtre</string>
+    <string name="filters_screen_title">Filtre</string>
+    <string name="filters_compare">Compară</string>
+    <string name="filters_intensity">Intensitate</string>
+    <string name="filters_scope_page">Pagină</string>
+    <string name="filters_scope_all">Toate</string>
+    <string name="filters_scope_custom">Pagini…</string>
+    <string name="filters_pick_pages_title">Selectează paginile</string>
+    <string name="filters_apply">Aplică</string>
     <string name="filters_done">Gata</string>
-    <string name="filters_apply_all">Aplică la toate paginile</string>
     <string name="filters_applying_single">Se aplică filtrul…</string>
     <string name="filters_applying_progress">Se aplică filtrul (%1$d / %2$d)…</string>
     <string name="filters_error">Nu am putut aplica filtrul. Încearcă din nou.</string>
@@ -203,6 +208,16 @@
         <item quantity="few">%d pagini</item>
         <item quantity="other">%d pagini</item>
     </plurals>
+
+    <string name="pdf_editor_title">Editor PDF</string>
+    <string name="pdf_viewer_title">Previzualizare PDF</string>
+    <string name="pdf_missing_error">Fișierul PDF nu mai există. Poți re-exporta documentul.</string>
+    <string name="pdf_missing_reexport">Re-exportă</string>
+    <string name="action_preview">Previzualizare</string>
+    <string name="action_open_with">Deschide cu…</string>
+    <string name="action_share">Trimite</string>
+    <string name="chooser_open_with_title">Deschide cu</string>
+    <string name="menu_more_options">Mai multe opțiuni</string>
 
     <plurals name="page_count">
         <item quantity="one">%d pagină</item>

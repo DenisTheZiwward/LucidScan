@@ -15,7 +15,7 @@ import ro.denis.scanner.data.local.entity.PageEntity
         DocumentEntity::class,
         PageEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class ScannerDatabase : RoomDatabase() {
@@ -33,6 +33,18 @@ abstract class ScannerDatabase : RoomDatabase() {
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE pages ADD COLUMN croppedPath TEXT")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE documents ADD COLUMN isSeed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE pages ADD COLUMN filterIntensity INTEGER NOT NULL DEFAULT 60")
+                db.execSQL(
+                    "DELETE FROM documents WHERE isSeed = 1 OR id IN (" +
+                        "SELECT DISTINCT documentId FROM pages WHERE originalPath LIKE '%seed_page_%'" +
+                        ")",
+                )
             }
         }
     }

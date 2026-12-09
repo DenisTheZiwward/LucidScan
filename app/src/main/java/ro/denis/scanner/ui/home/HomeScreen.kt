@@ -2,6 +2,7 @@ package ro.denis.scanner.ui.home
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,15 +34,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileOpen
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -93,9 +96,9 @@ fun HomeRoute(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
     onOpenSettings: () -> Unit = {},
-    onOpenComponentGallery: (() -> Unit)? = null,
     onOpenDocument: (Long) -> Unit = {},
     onOpenMerge: (List<Long>) -> Unit = {},
+    onOpenPdfViewer: (Long) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -130,21 +133,55 @@ fun HomeRoute(
             when (event) {
                 is HomeEvent.NavigateToEditor -> onOpenDocument(event.documentId)
                 is HomeEvent.NavigateToMerge -> onOpenMerge(event.documentIds)
-                is HomeEvent.OpenExternalPdf -> {
+                is HomeEvent.NavigateToPdfViewer -> onOpenPdfViewer(event.documentId)
+                is HomeEvent.OpenPdfWith -> {
                     val shareableUri = runCatching {
-                        PdfUriHelper.toShareableUri(context, event.uri.toString())
+                        PdfUriHelper.toShareableUri(context, event.uriString)
                     }.getOrNull()
                     if (shareableUri == null) {
                         viewModel.onOpenPdfFailed()
                     } else {
                         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(shareableUri, "application/pdf")
+                            clipData = ClipData.newRawUri(event.title, shareableUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
+                        val chooser = Intent.createChooser(
+                            viewIntent,
+                            resources.getString(R.string.chooser_open_with_title),
+                        )
                         try {
-                            context.startActivity(viewIntent)
+                            context.startActivity(chooser)
                         } catch (_: ActivityNotFoundException) {
                             viewModel.onOpenPdfFailed()
+                        }
+                    }
+                }
+
+                is HomeEvent.SharePdf -> {
+                    val shareableUri = runCatching {
+                        PdfUriHelper.toShareableUri(context, event.uriString)
+                    }.getOrNull()
+                    if (shareableUri == null) {
+                        viewModel.onOpenPdfFailed()
+                    } else {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, shareableUri)
+                            clipData = ClipData.newRawUri(event.title, shareableUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(
+                            shareIntent,
+                            resources.getString(R.string.export_share_chooser_title),
+                        )
+                        try {
+                            context.startActivity(chooser)
+                        } catch (_: ActivityNotFoundException) {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.export_share_unavailable),
+                            )
                         }
                     }
                 }
@@ -163,6 +200,13 @@ fun HomeRoute(
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onDocumentClick = viewModel::onDocumentClick,
         onDocumentLongPress = viewModel::onDocumentLongPress,
+        onOpenCardMenu = viewModel::onOpenCardMenu,
+        onDismissCardMenu = viewModel::onDismissCardMenu,
+        onPreviewDocument = viewModel::onPreviewDocument,
+        onOpenWithDocument = viewModel::onOpenWithDocument,
+        onShareDocument = viewModel::onShareDocument,
+        onRequestRenameFromMenu = viewModel::onRequestRenameFromMenu,
+        onRequestDeleteFromMenu = viewModel::onRequestDeleteFromMenu,
         onClearSelection = viewModel::onClearSelection,
         onRequestMergeSelected = viewModel::onRequestMergeSelected,
         onRequestRenameSelected = viewModel::onRequestRenameSelected,
@@ -174,6 +218,8 @@ fun HomeRoute(
         onDismissUnexportedDialog = viewModel::onDismissUnexportedDialog,
         onConfirmExportAndMerge = viewModel::onConfirmExportAndMerge,
         onOpenUnexportedInEditor = viewModel::onOpenUnexportedInEditor,
+        onDismissMissingPdfDialog = viewModel::onDismissMissingPdfDialog,
+        onReexportMissingDocument = viewModel::onReexportMissingDocument,
         onImportPdfClick = {
             if (!uiState.isImporting) {
                 importPdfLauncher.launch(arrayOf("application/pdf"))
@@ -210,7 +256,6 @@ fun HomeRoute(
             }
         },
         onOpenSettings = onOpenSettings,
-        onOpenComponentGallery = onOpenComponentGallery,
         modifier = modifier,
     )
 }
@@ -222,6 +267,13 @@ fun HomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onDocumentClick: (Document) -> Unit,
     onDocumentLongPress: (Document) -> Unit,
+    onOpenCardMenu: (Document) -> Unit,
+    onDismissCardMenu: () -> Unit,
+    onPreviewDocument: (Document) -> Unit,
+    onOpenWithDocument: (Document) -> Unit,
+    onShareDocument: (Document) -> Unit,
+    onRequestRenameFromMenu: (Document) -> Unit,
+    onRequestDeleteFromMenu: (Document) -> Unit,
     onClearSelection: () -> Unit,
     onRequestMergeSelected: () -> Unit,
     onRequestRenameSelected: () -> Unit,
@@ -233,12 +285,13 @@ fun HomeScreen(
     onDismissUnexportedDialog: () -> Unit,
     onConfirmExportAndMerge: () -> Unit,
     onOpenUnexportedInEditor: () -> Unit,
+    onDismissMissingPdfDialog: () -> Unit,
+    onReexportMissingDocument: (Document) -> Unit,
     onImportPdfClick: () -> Unit,
     onScanClick: () -> Unit,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onOpenSettings: () -> Unit = {},
-    onOpenComponentGallery: (() -> Unit)? = null,
 ) {
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -287,23 +340,11 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.displayMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (onOpenComponentGallery != null) {
-                                    GlassIconButton(
-                                        icon = Icons.Rounded.Palette,
-                                        contentDescription = stringResource(R.string.open_component_gallery),
-                                        onClick = onOpenComponentGallery,
-                                    )
-                                }
-                                GlassIconButton(
-                                    icon = Icons.Rounded.Settings,
-                                    contentDescription = stringResource(R.string.settings_open_cd),
-                                    onClick = onOpenSettings,
-                                )
-                            }
+                            GlassIconButton(
+                                icon = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.settings_open_cd),
+                                onClick = onOpenSettings,
+                            )
                         }
                     }
                 }
@@ -387,6 +428,7 @@ fun HomeScreen(
                             selectionOrder = selectionIndexMap[document.id],
                             onClick = { onDocumentClick(document) },
                             onLongClick = { onDocumentLongPress(document) },
+                            onMenuClick = { onOpenCardMenu(document) },
                         )
                     }
                 }
@@ -418,6 +460,82 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                     )
+                }
+            }
+
+            // Document card menu sheet (Preview / Open with / Share / Rename / Delete)
+            val menuDoc = uiState.menuDocument
+            GlassBottomSheet(
+                visible = menuDoc != null,
+                onDismissRequest = onDismissCardMenu,
+                level = GlassLevel.Dialog,
+                title = menuDoc?.name,
+            ) {
+                if (menuDoc != null) {
+                    GlassButton(
+                        text = stringResource(R.string.action_preview),
+                        onClick = { onPreviewDocument(menuDoc) },
+                        icon = Icons.Rounded.Visibility,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.action_open_with),
+                        onClick = { onOpenWithDocument(menuDoc) },
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.action_share),
+                        onClick = { onShareDocument(menuDoc) },
+                        icon = Icons.Rounded.Share,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.home_action_rename),
+                        onClick = { onRequestRenameFromMenu(menuDoc) },
+                        icon = Icons.Rounded.Edit,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    GlassButton(
+                        text = stringResource(R.string.home_action_delete),
+                        onClick = { onRequestDeleteFromMenu(menuDoc) },
+                        icon = Icons.Rounded.DeleteOutline,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Missing PDF dialog with re-export option
+            val missingDoc = uiState.missingPdfDocument
+            GlassBottomSheet(
+                visible = missingDoc != null,
+                onDismissRequest = onDismissMissingPdfDialog,
+                level = GlassLevel.Dialog,
+                title = missingDoc?.name,
+            ) {
+                if (missingDoc != null) {
+                    Text(
+                        text = stringResource(R.string.pdf_missing_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        GlassButton(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = onDismissMissingPdfDialog,
+                            variant = GlassButtonVariant.Secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassButton(
+                            text = stringResource(R.string.pdf_missing_reexport),
+                            onClick = { onReexportMissingDocument(missingDoc) },
+                            variant = GlassButtonVariant.Primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
@@ -579,7 +697,7 @@ fun HomeScreen(
             }
 
             // Importing scanned pages or external PDF overlay
-            if (uiState.isImporting) {
+            if (uiState.isImporting || uiState.isExportingForMerge) {
                 val blockInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
@@ -607,7 +725,13 @@ fun HomeScreen(
                                 modifier = Modifier.size(24.dp),
                             )
                             Text(
-                                text = stringResource(R.string.scan_importing_pages),
+                                text = stringResource(
+                                    if (uiState.isExportingForMerge) {
+                                        R.string.home_merge_exporting_progress
+                                    } else {
+                                        R.string.scan_importing_pages
+                                    },
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -760,6 +884,13 @@ private fun HomeScreenPopulatedPreview() {
             onSearchQueryChange = {},
             onDocumentClick = {},
             onDocumentLongPress = {},
+            onOpenCardMenu = {},
+            onDismissCardMenu = {},
+            onPreviewDocument = {},
+            onOpenWithDocument = {},
+            onShareDocument = {},
+            onRequestRenameFromMenu = {},
+            onRequestDeleteFromMenu = {},
             onClearSelection = {},
             onRequestMergeSelected = {},
             onRequestRenameSelected = {},
@@ -771,33 +902,8 @@ private fun HomeScreenPopulatedPreview() {
             onDismissUnexportedDialog = {},
             onConfirmExportAndMerge = {},
             onOpenUnexportedInEditor = {},
-            onImportPdfClick = {},
-            onScanClick = {},
-            onOpenComponentGallery = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun HomeScreenEmptyPreview() {
-    ScannerTheme {
-        HomeScreen(
-            uiState = HomeUiState(isLoading = false, documents = emptyList()),
-            onSearchQueryChange = {},
-            onDocumentClick = {},
-            onDocumentLongPress = {},
-            onClearSelection = {},
-            onRequestMergeSelected = {},
-            onRequestRenameSelected = {},
-            onConfirmRename = {},
-            onDismissRename = {},
-            onRequestDeleteSelected = {},
-            onConfirmDelete = {},
-            onDismissDelete = {},
-            onDismissUnexportedDialog = {},
-            onConfirmExportAndMerge = {},
-            onOpenUnexportedInEditor = {},
+            onDismissMissingPdfDialog = {},
+            onReexportMissingDocument = {},
             onImportPdfClick = {},
             onScanClick = {},
         )

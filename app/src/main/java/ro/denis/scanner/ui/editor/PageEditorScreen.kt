@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -45,7 +46,10 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -83,7 +87,7 @@ import coil3.request.ImageRequest
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.launch
 import ro.denis.scanner.R
-import ro.denis.scanner.domain.model.FilterType
+import ro.denis.scanner.data.storage.PdfUriHelper
 import ro.denis.scanner.domain.model.OcrEngine
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.model.PdfPageSize
@@ -112,6 +116,8 @@ fun PageEditorRoute(
     onBack: () -> Unit,
     onCrop: (documentId: Long, pageId: Long) -> Unit,
     onReorder: (Long) -> Unit,
+    onOpenFilters: (documentId: Long, pageIndex: Int) -> Unit,
+    onOpenPdfViewer: (Long) -> Unit,
     onOpenOcrLanguages: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PageEditorViewModel = hiltViewModel(),
@@ -198,13 +204,6 @@ fun PageEditorRoute(
         }
     }
 
-    LaunchedEffect(pagerState.currentPage, uiState.showFiltersSheet, uiState.pages) {
-        val currentPage = uiState.pages.getOrNull(pagerState.currentPage)
-        if (uiState.showFiltersSheet && currentPage != null) {
-            viewModel.onFilterPageChanged(currentPage)
-        }
-    }
-
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -255,24 +254,57 @@ fun PageEditorRoute(
                     )
                 }
 
-                is PageEditorEvent.SharePdf -> {
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/pdf"
-                        putExtra(Intent.EXTRA_STREAM, event.uri)
-                        clipData = ClipData.newRawUri(event.displayFileName, event.uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    val chooser = Intent.createChooser(
-                        shareIntent,
-                        resources.getString(R.string.export_share_chooser_title),
-                    )
-                    try {
-                        context.startActivity(chooser)
-                    } catch (_: ActivityNotFoundException) {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar(
-                            resources.getString(R.string.export_share_unavailable),
+                is PageEditorEvent.NavigateToPdfViewer -> onOpenPdfViewer(event.documentId)
+
+                is PageEditorEvent.OpenPdfWith -> {
+                    val shareableUri = runCatching {
+                        PdfUriHelper.toShareableUri(context, event.uriString)
+                    }.getOrNull()
+                    if (shareableUri == null) {
+                        viewModel.onOpenPdfFailed()
+                    } else {
+                        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(shareableUri, "application/pdf")
+                            clipData = ClipData.newRawUri(event.displayFileName, shareableUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(
+                            viewIntent,
+                            resources.getString(R.string.chooser_open_with_title),
                         )
+                        try {
+                            context.startActivity(chooser)
+                        } catch (_: ActivityNotFoundException) {
+                            viewModel.onOpenPdfFailed()
+                        }
+                    }
+                }
+
+                is PageEditorEvent.SharePdf -> {
+                    val shareableUri = runCatching {
+                        PdfUriHelper.toShareableUri(context, event.uriString)
+                    }.getOrNull()
+                    if (shareableUri == null) {
+                        viewModel.onOpenPdfFailed()
+                    } else {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, shareableUri)
+                            clipData = ClipData.newRawUri(event.displayFileName, shareableUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(
+                            shareIntent,
+                            resources.getString(R.string.export_share_chooser_title),
+                        )
+                        try {
+                            context.startActivity(chooser)
+                        } catch (_: ActivityNotFoundException) {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                resources.getString(R.string.export_share_unavailable),
+                            )
+                        }
                     }
                 }
 
@@ -304,18 +336,13 @@ fun PageEditorRoute(
         onDismissDeleteDocument = viewModel::onDismissDeleteDocument,
         onConfirmDeleteDocument = viewModel::onConfirmDeleteDocument,
         onFiltersClick = {
-            val page = uiState.pages.getOrNull(pagerState.currentPage)
-            if (page != null) viewModel.onOpenFilters(page)
+            if (uiState.pages.isNotEmpty()) {
+                onOpenFilters(viewModel.documentId, pagerState.currentPage)
+            }
         },
-        onDismissFilters = viewModel::onDismissFilters,
-        onSelectFilter = { filter ->
-            val page = uiState.pages.getOrNull(pagerState.currentPage)
-            if (page != null) viewModel.onSelectFilter(filter, page)
-        },
-        onToggleApplyFilterToAll = { enabled ->
-            val page = uiState.pages.getOrNull(pagerState.currentPage)
-            viewModel.onToggleApplyFilterToAll(enabled, page)
-        },
+        onPreviewPdfClick = viewModel::onPreviewPdfClicked,
+        onOpenWithPdfClick = viewModel::onOpenWithPdfClicked,
+        onShareOverflowPdfClick = viewModel::onShareOverflowPdfClicked,
         onRotateClick = {
             val page = uiState.pages.getOrNull(pagerState.currentPage)
             if (page != null) viewModel.onRotatePage(page.id)
@@ -375,9 +402,9 @@ fun PageEditorScreen(
     onDismissDeleteDocument: () -> Unit,
     onConfirmDeleteDocument: () -> Unit,
     onFiltersClick: () -> Unit,
-    onDismissFilters: () -> Unit,
-    onSelectFilter: (FilterType) -> Unit,
-    onToggleApplyFilterToAll: (Boolean) -> Unit,
+    onPreviewPdfClick: () -> Unit,
+    onOpenWithPdfClick: () -> Unit,
+    onShareOverflowPdfClick: () -> Unit,
     onRotateClick: () -> Unit,
     onCropClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -387,6 +414,7 @@ fun PageEditorScreen(
     modifier: Modifier = Modifier,
 ) {
     val visualRotationMap = remember { mutableStateMapOf<Long, Float>() }
+    var showOverflowSheet by remember { mutableStateOf(false) }
 
     LiquidGlassContainer(modifier = modifier.fillMaxSize()) { hazeState ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -409,12 +437,24 @@ fun PageEditorScreen(
                         )
                     },
                     actions = {
-                        GlassButton(
-                            text = stringResource(R.string.editor_export),
-                            onClick = onExportClick,
-                            variant = GlassButtonVariant.Primary,
-                            enabled = uiState.pages.isNotEmpty(),
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlassButton(
+                                text = stringResource(R.string.editor_export),
+                                onClick = onExportClick,
+                                variant = GlassButtonVariant.Primary,
+                                enabled = uiState.pages.isNotEmpty(),
+                            )
+                            GlassIconButton(
+                                icon = Icons.Rounded.MoreVert,
+                                contentDescription = stringResource(R.string.menu_more_options),
+                                onClick = { showOverflowSheet = true },
+                                enabled = uiState.pages.isNotEmpty(),
+                                size = 38.dp,
+                            )
+                        }
                     },
                 )
 
@@ -514,7 +554,6 @@ fun PageEditorScreen(
                         GlassDockAction(
                             label = stringResource(R.string.editor_action_filters),
                             icon = Icons.Rounded.Tune,
-                            selected = uiState.showFiltersSheet,
                             onClick = onFiltersClick,
                         ),
                         GlassDockAction(
@@ -589,21 +628,41 @@ fun PageEditorScreen(
                 }
             }
 
-            // Filters bottom sheet with live ~400px previews
-            val currentPage = uiState.pages.getOrNull(pagerState.currentPage)
-            FiltersBottomSheet(
-                visible = uiState.showFiltersSheet && currentPage != null,
-                selectedFilter = currentPage?.filter ?: FilterType.ORIGINAL,
-                previews = uiState.filterPreviews,
-                isGeneratingPreviews = uiState.isGeneratingPreviews,
-                isApplyingFilter = uiState.isApplyingFilter,
-                progressDone = uiState.filterProgressDone,
-                progressTotal = uiState.filterProgressTotal,
-                applyToAllPages = uiState.applyFilterToAllPages,
-                onSelectFilter = onSelectFilter,
-                onToggleApplyToAll = onToggleApplyFilterToAll,
-                onDismissRequest = onDismissFilters,
-            )
+            // Overflow menu sheet (Preview / Open with / Share)
+            GlassBottomSheet(
+                visible = showOverflowSheet,
+                onDismissRequest = { showOverflowSheet = false },
+                level = GlassLevel.Dialog,
+                title = uiState.document?.name,
+            ) {
+                GlassButton(
+                    text = stringResource(R.string.action_preview),
+                    onClick = {
+                        showOverflowSheet = false
+                        onPreviewPdfClick()
+                    },
+                    icon = Icons.Rounded.Visibility,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                GlassButton(
+                    text = stringResource(R.string.action_open_with),
+                    onClick = {
+                        showOverflowSheet = false
+                        onOpenWithPdfClick()
+                    },
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                GlassButton(
+                    text = stringResource(R.string.action_share),
+                    onClick = {
+                        showOverflowSheet = false
+                        onShareOverflowPdfClick()
+                    },
+                    icon = Icons.Rounded.Share,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             // PDF Export bottom sheet
             ExportBottomSheet(

@@ -14,4 +14,5 @@ data class DocumentEntity(
     val pageCount: Int = 0,
     val pdfUri: String? = null,
     val thumbnailPath: String? = null,
+    val isSeed: Boolean = false,
 )

@@ -3,4 +3,7 @@
     <cache-path
         name="shared_pdfs"
         path="exports/" />
+    <files-path
+        name="document_files"
+        path="documents/" />
 </paths>

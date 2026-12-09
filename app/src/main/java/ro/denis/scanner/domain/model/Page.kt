@@ -14,6 +14,7 @@ data class Page(
     val rotation: Int,
     val ocrText: String? = null,
     val croppedPath: String? = null,
+    val filterIntensity: Int = DEFAULT_FILTER_INTENSITY,
 ) {
     /** Editable base image preserving original capture in [originalPath]: cropped copy if present. */
     val editableSourcePath: String
@@ -22,4 +23,8 @@ data class Page(
     /** Path used for display/export: processed copy if present, otherwise cropped or original. */
     val displayPath: String
         get() = processedPath ?: croppedPath ?: originalPath
+
+    companion object {
+        const val DEFAULT_FILTER_INTENSITY = 60
+    }
 }
