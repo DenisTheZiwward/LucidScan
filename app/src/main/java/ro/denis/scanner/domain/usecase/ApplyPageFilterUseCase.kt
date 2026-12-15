@@ -2,15 +2,18 @@ package ro.denis.scanner.domain.usecase
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import ro.denis.scanner.data.storage.DocumentFileStore
 import ro.denis.scanner.domain.model.FilterType
 import ro.denis.scanner.domain.model.Page
 import ro.denis.scanner.domain.repository.DocumentRepository
+import ro.denis.scanner.processing.filters.DocumentFilterParams
 import ro.denis.scanner.processing.filters.PageFilterProcessor
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
 
 /**
  * Applies enhancement filters from `original/` into `processed/` without ever modifying original
@@ -56,6 +59,7 @@ class ApplyPageFilterUseCase internal constructor(
             filter = filter,
             rotation = 0,
             intensity = safeIntensity,
+            algorithmVersion = DocumentFilterParams.ALGORITHM_VERSION,
         )
         val ok = filterProcessor.processFullResolution(
             sourceFile = File(page.editableSourcePath),
@@ -89,6 +93,7 @@ class ApplyPageFilterUseCase internal constructor(
     ): Result<Unit> {
         val total = pages.size
         pages.forEachIndexed { index, page ->
+            coroutineContext.ensureActive()
             val result = applyToPage(page, filter, intensity)
             if (result.isFailure) {
                 return Result.failure(

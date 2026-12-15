@@ -85,6 +85,8 @@ class HomeViewModelTest {
                         override suspend fun generatePreviews(
                             sourceFile: File,
                             maxDimensionPx: Int,
+                            intensity: Int,
+                            rotationDegrees: Int,
                         ): Map<FilterType, android.graphics.Bitmap> = emptyMap()
 
                         override suspend fun generateSinglePreview(
@@ -92,6 +94,7 @@ class HomeViewModelTest {
                             filter: FilterType,
                             intensity: Int,
                             maxDimensionPx: Int,
+                            rotationDegrees: Int,
                         ): android.graphics.Bitmap? = null
 
                         override suspend fun processFullResolution(

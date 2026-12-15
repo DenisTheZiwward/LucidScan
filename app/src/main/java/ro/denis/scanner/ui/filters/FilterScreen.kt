@@ -298,7 +298,6 @@ fun FilterScreen(
                     } else {
                         uiState.filteredPreview ?: uiState.originalPreview
                     }
-                    val pageRotation = uiState.currentPage?.rotation?.toFloat() ?: 0f
 
                     if (uiState.isLoading || displayedBitmap == null) {
                         CircularProgressIndicator(
@@ -312,10 +311,7 @@ fun FilterScreen(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(14.dp))
-                                .graphicsLayer {
-                                    rotationZ = pageRotation
-                                },
+                                .clip(RoundedCornerShape(14.dp)),
                         )
 
                         if (uiState.isGeneratingPreview && !isComparingOriginal) {

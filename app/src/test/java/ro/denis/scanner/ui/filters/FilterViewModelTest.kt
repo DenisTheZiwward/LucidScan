@@ -90,13 +90,13 @@ class FilterViewModelTest {
         val eventJob = launch { viewModel.events.collect { events += it } }
         advanceUntilIdle()
 
-        viewModel.onSelectFilter(FilterType.LUCID)
+        viewModel.onSelectFilter(FilterType.COLOR_ENHANCED)
         viewModel.onIntensityChanged(75)
         viewModel.onApplyFilter()
         advanceUntilIdle()
 
         val updatedPage1 = repository.currentPages().first { it.id == 10L }
-        assertEquals(FilterType.LUCID, updatedPage1.filter)
+        assertEquals(FilterType.COLOR_ENHANCED, updatedPage1.filter)
         assertEquals(75, updatedPage1.filterIntensity)
         assertNotNull(updatedPage1.processedPath)
         assertTrue(File(updatedPage1.processedPath!!).exists())
@@ -120,19 +120,19 @@ class FilterViewModelTest {
     fun `apply filter with ALL scope updates every page`() = runTest {
         advanceUntilIdle()
 
-        viewModel.onSelectFilter(FilterType.CURAT)
+        viewModel.onSelectFilter(FilterType.CLEAN_DOCUMENT)
         viewModel.onIntensityChanged(80)
         viewModel.onSelectScope(FilterApplyScope.ALL)
         viewModel.onApplyFilter()
         advanceUntilIdle()
 
-        assertTrue(repository.currentPages().all { it.filter == FilterType.CURAT && it.filterIntensity == 80 })
+        assertTrue(repository.currentPages().all { it.filter == FilterType.CLEAN_DOCUMENT && it.filterIntensity == 80 })
         assertTrue(repository.currentPages().all { it.processedPath != null && File(it.processedPath).exists() })
     }
 
     private class FakePageFilterProcessor : PageFilterProcessor {
-        override suspend fun generatePreviews(sourceFile: File, maxDimensionPx: Int): Map<FilterType, Bitmap> = emptyMap()
-        override suspend fun generateSinglePreview(sourceFile: File, filter: FilterType, intensity: Int, maxDimensionPx: Int): Bitmap? = null
+        override suspend fun generatePreviews(sourceFile: File, maxDimensionPx: Int, intensity: Int, rotationDegrees: Int): Map<FilterType, Bitmap> = emptyMap()
+        override suspend fun generateSinglePreview(sourceFile: File, filter: FilterType, intensity: Int, maxDimensionPx: Int, rotationDegrees: Int): Bitmap? = null
         override suspend fun processFullResolution(
             sourceFile: File,
             targetFile: File,

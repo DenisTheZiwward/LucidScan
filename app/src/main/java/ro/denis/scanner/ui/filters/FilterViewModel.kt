@@ -43,7 +43,7 @@ data class FilterUiState(
     val isLoading: Boolean = true,
     val pages: List<Page> = emptyList(),
     val currentPageIndex: Int = 0,
-    val selectedFilter: FilterType = FilterType.LUCID,
+    val selectedFilter: FilterType = FilterType.COLOR_ENHANCED,
     val intensity: Int = Page.DEFAULT_FILTER_INTENSITY,
     val scope: FilterApplyScope = FilterApplyScope.PAGE,
     val customSelectedPageIds: Set<Long> = emptySet(),
@@ -93,7 +93,6 @@ class FilterViewModel @Inject constructor(
     private var thumbnailsJob: Job? = null
     private var previewJob: Job? = null
     private var applyJob: Job? = null
-    private var rawThumbnails: Map<FilterType, Bitmap> = emptyMap()
 
     init {
         viewModelScope.launch {
@@ -105,7 +104,7 @@ class FilterViewModel @Inject constructor(
                     isLoading = false,
                     pages = pages,
                     currentPageIndex = safeIndex,
-                    selectedFilter = initialPage?.filter ?: FilterType.LUCID,
+                    selectedFilter = initialPage?.filter ?: FilterType.COLOR_ENHANCED,
                     intensity = initialPage?.filterIntensity ?: Page.DEFAULT_FILTER_INTENSITY,
                     customSelectedPageIds = initialPage?.let { p -> setOf(p.id) } ?: emptySet(),
                 )
@@ -134,6 +133,8 @@ class FilterViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 currentPageIndex = newIndex,
+                selectedFilter = page.filter,
+                intensity = page.filterIntensity,
                 thumbnails = emptyMap(),
                 originalPreview = null,
                 filteredPreview = null,
@@ -257,6 +258,7 @@ class FilterViewModel @Inject constructor(
                 filter = FilterType.ORIGINAL,
                 intensity = 0,
                 maxDimensionPx = LARGE_PREVIEW_MAX_PX,
+                rotationDegrees = page.rotation,
             )
             if (_uiState.value.currentPage?.id == page.id && origBmp != null) {
                 _uiState.update { it.copy(originalPreview = origBmp.asImageBitmap()) }
@@ -265,20 +267,18 @@ class FilterViewModel @Inject constructor(
             val thumbs = filterProcessor.generatePreviews(
                 sourceFile = sourceFile,
                 maxDimensionPx = THUMBNAIL_MAX_PX,
+                intensity = page.filterIntensity,
+                rotationDegrees = page.rotation,
             )
             if (_uiState.value.currentPage?.id != page.id) {
-                thumbs.values.forEach { if (!it.isRecycled) it.recycle() }
                 return@launch
             }
-            val old = rawThumbnails
-            rawThumbnails = thumbs
             _uiState.update {
                 it.copy(
                     isGeneratingThumbnails = false,
                     thumbnails = thumbs.mapValues { (_, bmp) -> bmp.asImageBitmap() },
                 )
             }
-            old.values.forEach { if (!it.isRecycled) it.recycle() }
         }
     }
 
@@ -293,12 +293,13 @@ class FilterViewModel @Inject constructor(
             if (debounced) {
                 delay(PREVIEW_DEBOUNCE_MS)
             }
-            if (filter == FilterType.ORIGINAL) {
+            if (filter == FilterType.ORIGINAL || intensity == 0) {
                 val orig = _uiState.value.originalPreview ?: filterProcessor.generateSinglePreview(
                     sourceFile = sourceFile,
                     filter = FilterType.ORIGINAL,
                     intensity = 0,
                     maxDimensionPx = LARGE_PREVIEW_MAX_PX,
+                    rotationDegrees = page.rotation,
                 )?.asImageBitmap()
                 _uiState.update {
                     it.copy(
@@ -315,6 +316,7 @@ class FilterViewModel @Inject constructor(
                 filter = filter,
                 intensity = intensity,
                 maxDimensionPx = LARGE_PREVIEW_MAX_PX,
+                rotationDegrees = page.rotation,
             )
             if (_uiState.value.currentPage?.id == page.id &&
                 _uiState.value.selectedFilter == filter &&
@@ -334,8 +336,6 @@ class FilterViewModel @Inject constructor(
         thumbnailsJob?.cancel()
         previewJob?.cancel()
         applyJob?.cancel()
-        rawThumbnails.values.forEach { if (!it.isRecycled) it.recycle() }
-        rawThumbnails = emptyMap()
         super.onCleared()
     }
 

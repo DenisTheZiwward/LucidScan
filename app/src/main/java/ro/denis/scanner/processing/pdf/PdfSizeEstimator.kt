@@ -56,15 +56,16 @@ object PdfSizeEstimator {
             val sourcePixels = srcW.toLong() * srcH.toLong()
 
             val filterFactor = when (page.filter) {
-                FilterType.CERNEALA -> 0.62
+                FilterType.BW_ENHANCED -> 0.62
 
-                FilterType.GRI -> 0.78
+                FilterType.GRAYSCALE_ENHANCED -> 0.78
+
+                FilterType.PHOTO_PRINT -> 1.12
 
                 FilterType.ORIGINAL,
-                FilterType.LUMINA,
-                FilterType.CLAR,
-                FilterType.LUCID,
-                FilterType.CURAT,
+                FilterType.COLOR_ENHANCED,
+                FilterType.CLEAN_DOCUMENT,
+                FilterType.TEXT_HANDWRITING,
                 -> 1.0
             }
 

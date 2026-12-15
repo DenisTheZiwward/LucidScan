@@ -67,7 +67,11 @@ class ApplyPageCropUseCase internal constructor(
         )
 
         val resultPage = if (page.filter != FilterType.ORIGINAL) {
-            val filtered = applyPageFilterUseCase.applyToPage(croppedPage, page.filter)
+            val filtered = applyPageFilterUseCase.applyToPage(
+                page = croppedPage,
+                filter = page.filter,
+                intensity = page.filterIntensity,
+            )
             if (filtered.isFailure) {
                 targetFile.delete()
                 return@withContext filtered
@@ -98,7 +102,11 @@ class ApplyPageCropUseCase internal constructor(
         )
 
         val finalPage = if (page.filter != FilterType.ORIGINAL) {
-            val filtered = applyPageFilterUseCase.applyToPage(baseOriginalPage, page.filter)
+            val filtered = applyPageFilterUseCase.applyToPage(
+                page = baseOriginalPage,
+                filter = page.filter,
+                intensity = page.filterIntensity,
+            )
             if (filtered.isFailure) {
                 return@withContext filtered
             }

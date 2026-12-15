@@ -169,9 +169,6 @@ class CropViewModel internal constructor(
                 rotationDegrees = nextRotation,
                 isBusy = false,
             )
-            if (newBitmap != null && oldBitmap != null && oldBitmap !== newBitmap && !oldBitmap.isRecycled) {
-                oldBitmap.recycle()
-            }
         }
     }
 
@@ -209,9 +206,6 @@ class CropViewModel internal constructor(
                 isFromOriginal = true,
                 isBusy = false,
             )
-            if (reloadedBitmap != null && oldBitmap != null && oldBitmap !== reloadedBitmap && !oldBitmap.isRecycled) {
-                oldBitmap.recycle()
-            }
             _events.tryEmit(CropEvent.ShowMessage(R.string.crop_reset_done))
         }
     }
@@ -241,10 +235,6 @@ class CropViewModel internal constructor(
     }
 
     override fun onCleared() {
-        val bmp = _uiState.value.previewBitmap
-        if (bmp != null && !bmp.isRecycled) {
-            bmp.recycle()
-        }
         super.onCleared()
     }
 

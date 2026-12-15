@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -31,6 +32,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
@@ -150,7 +152,11 @@ class PdfGeneratorImpl internal constructor(
         val maxLongEdge = options.quality.maxLongEdgePx
         val jpegQuality = options.quality.jpegQuality
         val countingOut = ByteCountingOutputStream(outputStream)
-        val document = PDDocument()
+        val scratchDir = File(context.cacheDir, "pdf_ocr_${UUID.randomUUID()}").apply {
+            mkdirs()
+        }
+        val memoryUsageSetting = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratchDir)
+        val document = PDDocument(memoryUsageSetting)
 
         try {
             document.documentInformation.creator = JpegPdfWriter.DEFAULT_PRODUCER
@@ -239,7 +245,8 @@ class PdfGeneratorImpl internal constructor(
             countingOut.flush()
             return countingOut.bytesWritten
         } finally {
-            document.close()
+            runCatching { document.close() }
+            runCatching { scratchDir.deleteRecursively() }
         }
     }
 
@@ -479,7 +486,7 @@ class PdfGeneratorImpl internal constructor(
         maxDimension: Int,
     ): Int {
         var inSampleSize = 1
-        while ((width / (inSampleSize * 2)) >= maxDimension &&
+        while ((width / (inSampleSize * 2)) >= maxDimension ||
             (height / (inSampleSize * 2)) >= maxDimension
         ) {
             inSampleSize *= 2

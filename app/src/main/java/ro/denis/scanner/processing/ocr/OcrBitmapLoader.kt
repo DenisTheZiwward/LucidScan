@@ -62,7 +62,7 @@ internal object OcrBitmapLoader {
         maxDimension: Int,
     ): Int {
         var inSampleSize = 1
-        while ((width / (inSampleSize * 2)) >= maxDimension &&
+        while ((width / (inSampleSize * 2)) >= maxDimension ||
             (height / (inSampleSize * 2)) >= maxDimension
         ) {
             inSampleSize *= 2

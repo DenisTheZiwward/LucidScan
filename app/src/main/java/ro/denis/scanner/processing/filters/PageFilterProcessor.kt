@@ -10,6 +10,8 @@ interface PageFilterProcessor {
     suspend fun generatePreviews(
         sourceFile: File,
         maxDimensionPx: Int = 220,
+        intensity: Int = Page.DEFAULT_FILTER_INTENSITY,
+        rotationDegrees: Int = 0,
     ): Map<FilterType, Bitmap>
 
     suspend fun generateSinglePreview(
@@ -17,6 +19,7 @@ interface PageFilterProcessor {
         filter: FilterType,
         intensity: Int = Page.DEFAULT_FILTER_INTENSITY,
         maxDimensionPx: Int = 1200,
+        rotationDegrees: Int = 0,
     ): Bitmap?
 
     suspend fun processFullResolution(

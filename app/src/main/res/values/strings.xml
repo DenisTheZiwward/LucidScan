@@ -54,12 +54,12 @@
     <string name="reorder_save_error">Nu am putut salva ordinea paginilor. Încearcă din nou.</string>
 
     <string name="filter_original">Original</string>
-    <string name="filter_lumina">Lumină</string>
-    <string name="filter_clar">Clar</string>
-    <string name="filter_lucid">Lucid</string>
-    <string name="filter_curat">Curat</string>
-    <string name="filter_cerneala">Cerneală</string>
-    <string name="filter_gri">Gri</string>
+    <string name="filter_color_enhanced">Color clar</string>
+    <string name="filter_bw_enhanced">Alb-negru</string>
+    <string name="filter_grayscale_enhanced">Tonuri gri</string>
+    <string name="filter_clean_document">Curat</string>
+    <string name="filter_text_handwriting">Text &amp; scris</string>
+    <string name="filter_photo_print">Foto &amp; print</string>
 
     <string name="filters_screen_title">Filtre</string>
     <string name="filters_compare">Compară</string>

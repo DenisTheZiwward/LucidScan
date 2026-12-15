@@ -206,12 +206,14 @@ class TesseractPreprocessor @Inject constructor(
                 gray.copyTo(work)
             }
 
-            Imgproc.threshold(
+            Imgproc.adaptiveThreshold(
                 work,
                 binary,
-                0.0,
                 WHITE_PIXEL,
-                Imgproc.THRESH_BINARY_INV or Imgproc.THRESH_OTSU,
+                Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C,
+                Imgproc.THRESH_BINARY_INV,
+                ADAPTIVE_BLOCK_SIZE,
+                12.0,
             )
             Imgproc.dilate(binary, dilated, kernel)
             Imgproc.findContours(

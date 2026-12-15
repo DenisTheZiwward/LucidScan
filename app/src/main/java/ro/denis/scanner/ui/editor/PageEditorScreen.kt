@@ -854,9 +854,10 @@ private fun PageCanvasCard(
         val cardWidth by animateDpAsState(targetValue = targetW, label = "card_w")
         val cardHeight by animateDpAsState(targetValue = targetH, label = "card_h")
 
-        val request = remember(page.id, page.displayPath, page.filter) {
+        val request = remember(page.id, page.displayPath, page.filter, page.filterIntensity, page.rotation) {
             val file = File(page.displayPath)
-            val cacheKey = "${file.absolutePath}:${file.lastModified()}:${page.filter.name}"
+            val cacheKey =
+                "${file.absolutePath}:${file.lastModified()}:${page.filter.name}:i${page.filterIntensity}:r${page.rotation}"
             ImageRequest.Builder(context)
                 .data(file)
                 .memoryCacheKey(cacheKey)

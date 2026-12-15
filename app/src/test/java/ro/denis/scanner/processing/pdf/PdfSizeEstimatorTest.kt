@@ -31,8 +31,8 @@ class PdfSizeEstimatorTest {
 
     @Test
     fun `black and white pages estimate smaller than color pages`() {
-        val colorPage = listOf(PageEstimateInput(2000, 3000, 0L, FilterType.LUCID))
-        val bwPage = listOf(PageEstimateInput(2000, 3000, 0L, FilterType.CERNEALA))
+        val colorPage = listOf(PageEstimateInput(2000, 3000, 0L, FilterType.COLOR_ENHANCED))
+        val bwPage = listOf(PageEstimateInput(2000, 3000, 0L, FilterType.BW_ENHANCED))
 
         assertTrue(
             PdfSizeEstimator.estimateBytes(bwPage, PdfQuality.MEDIUM) <

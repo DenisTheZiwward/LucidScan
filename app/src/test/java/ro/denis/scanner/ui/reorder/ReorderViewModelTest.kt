@@ -70,10 +70,37 @@ class ReorderViewModelTest {
             initialPages,
         )
         val dummyContext = ContextWrapper(null)
+        val dummySettings = object : ro.denis.scanner.domain.repository.SettingsRepository {
+            override val settings: Flow<ro.denis.scanner.domain.model.AppSettings> = MutableStateFlow(
+                ro.denis.scanner.domain.model.AppSettings(defaultFilter = FilterType.ORIGINAL),
+            )
+            override suspend fun updateNameTemplate(template: String) = Unit
+            override suspend fun updateDefaultFilter(filter: FilterType) = Unit
+            override suspend fun updateDefaultQuality(quality: ro.denis.scanner.domain.model.PdfQuality) = Unit
+            override suspend fun updateDefaultPageSize(pageSize: ro.denis.scanner.domain.model.PdfPageSize) = Unit
+            override suspend fun updateOcrEngine(engine: ro.denis.scanner.domain.model.OcrEngine) = Unit
+            override suspend fun updateSelectedOcrLanguages(languageCodes: List<String>) = Unit
+            override suspend fun updatePdfImportMode(mode: ro.denis.scanner.domain.model.PdfImportMode) = Unit
+        }
         viewModel = ReorderViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.REORDER_ARG_ID to DOC_ID)),
             repository = repository,
-            appendScannedPagesUseCase = AppendScannedPagesUseCase(dummyContext, repository, fileStore),
+            appendScannedPagesUseCase = AppendScannedPagesUseCase(
+                context = dummyContext,
+                repository = repository,
+                fileStore = fileStore,
+                settingsRepository = dummySettings,
+                applyPageFilterUseCase = ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase(
+                    repository = repository,
+                    fileStore = fileStore,
+                    filterProcessor = object : ro.denis.scanner.processing.filters.PageFilterProcessor {
+                        override suspend fun generatePreviews(sourceFile: java.io.File, maxDimensionPx: Int, intensity: Int, rotationDegrees: Int): Map<FilterType, android.graphics.Bitmap> = emptyMap()
+                        override suspend fun generateSinglePreview(sourceFile: java.io.File, filter: FilterType, intensity: Int, maxDimensionPx: Int, rotationDegrees: Int): android.graphics.Bitmap? = null
+                        override suspend fun processFullResolution(sourceFile: java.io.File, targetFile: java.io.File, filter: FilterType, intensity: Int): Boolean = true
+                    },
+                    ioDispatcher = testDispatcher,
+                ),
+            ),
         )
     }
 

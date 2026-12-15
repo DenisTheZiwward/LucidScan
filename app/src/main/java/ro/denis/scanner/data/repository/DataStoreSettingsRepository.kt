@@ -109,7 +109,7 @@ class DataStoreSettingsRepository @Inject constructor(
     }
 
     private fun parseFilterOrDefault(raw: String?): FilterType {
-        if (raw.isNullOrBlank()) return FilterType.LUCID
+        if (raw.isNullOrBlank()) return FilterType.COLOR_ENHANCED
         return FilterType.fromName(raw)
     }
 

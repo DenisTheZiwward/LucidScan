@@ -109,7 +109,22 @@ class PageEditorViewModelTest {
         viewModel = PageEditorViewModel(
             savedStateHandle = SavedStateHandle(mapOf(ScannerRoute.PAGE_EDITOR_ARG_ID to 1L)),
             repository = repository,
-            appendScannedPagesUseCase = AppendScannedPagesUseCase(dummyContext, repository, fileStore),
+            appendScannedPagesUseCase = AppendScannedPagesUseCase(
+                context = dummyContext,
+                repository = repository,
+                fileStore = fileStore,
+                settingsRepository = fakeSettingsRepository,
+                applyPageFilterUseCase = ro.denis.scanner.domain.usecase.ApplyPageFilterUseCase(
+                    repository = repository,
+                    fileStore = fileStore,
+                    filterProcessor = object : ro.denis.scanner.processing.filters.PageFilterProcessor {
+                        override suspend fun generatePreviews(sourceFile: File, maxDimensionPx: Int, intensity: Int, rotationDegrees: Int): Map<FilterType, android.graphics.Bitmap> = emptyMap()
+                        override suspend fun generateSinglePreview(sourceFile: File, filter: FilterType, intensity: Int, maxDimensionPx: Int, rotationDegrees: Int): android.graphics.Bitmap? = null
+                        override suspend fun processFullResolution(sourceFile: File, targetFile: File, filter: FilterType, intensity: Int): Boolean = true
+                    },
+                    ioDispatcher = testDispatcher,
+                ),
+            ),
             exportDocumentPdfUseCase = ExportDocumentPdfUseCase(
                 repository = repository,
                 pdfGenerator = fakePdfGenerator,

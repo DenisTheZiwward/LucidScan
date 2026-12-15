@@ -48,6 +48,7 @@ class CropViewModelTest {
     private lateinit var repository: FakeDocumentRepository
     private lateinit var fileStore: DocumentFileStore
     private lateinit var cropProcessor: FakePageCropProcessor
+    private lateinit var filterProcessorCapture: FakePageFilterProcessor
     private lateinit var viewModel: CropViewModel
     private lateinit var originalFile: File
 
@@ -57,6 +58,7 @@ class CropViewModelTest {
         repository = FakeDocumentRepository()
         fileStore = DocumentFileStore(tempFolder.root, testDispatcher)
         cropProcessor = FakePageCropProcessor()
+        filterProcessorCapture = FakePageFilterProcessor()
         originalFile = fileStore.createOriginalPageFile(DOC_ID, "first_capture.jpg").apply {
             writeText("first-capture")
         }
@@ -67,7 +69,7 @@ class CropViewModelTest {
         val filterUseCase = ApplyPageFilterUseCase(
             repository = repository,
             fileStore = fileStore,
-            filterProcessor = FakePageFilterProcessor(),
+            filterProcessor = filterProcessorCapture,
             ioDispatcher = testDispatcher,
         )
         val cropUseCase = ApplyPageCropUseCase(
@@ -154,6 +156,45 @@ class CropViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `crop and reset preserve custom page filterIntensity instead of resetting to 60`() = runTest {
+        val customPage = Page(
+            id = PAGE_ID,
+            documentId = DOC_ID,
+            position = 0,
+            originalPath = originalFile.absolutePath,
+            processedPath = null,
+            filter = FilterType.COLOR_ENHANCED,
+            rotation = 0,
+            filterIntensity = 85,
+        )
+        repository.seed(
+            Document(DOC_ID, "Doc", 1_000L, 1_000L, 1, null, originalFile.absolutePath),
+            listOf(customPage),
+        )
+        val collectJob = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onMoveCorner(0, NormalizedPoint(0.15f, 0.15f))
+        viewModel.onApply()
+        advanceUntilIdle()
+
+        val cropped = repository.observePages(DOC_ID).first().first()
+        assertEquals(FilterType.COLOR_ENHANCED, cropped.filter)
+        assertEquals(85, cropped.filterIntensity)
+        assertEquals(85, filterProcessorCapture.lastAppliedIntensity)
+
+        viewModel.onResetToOriginal()
+        advanceUntilIdle()
+
+        val reset = repository.observePages(DOC_ID).first().first()
+        assertEquals(FilterType.COLOR_ENHANCED, reset.filter)
+        assertEquals(85, reset.filterIntensity)
+        assertEquals(85, filterProcessorCapture.lastAppliedIntensity)
+
+        collectJob.cancel()
+    }
+
     private class FakePageCropProcessor : PageCropProcessor {
         var detectedQuad: CropQuad? = null
 
@@ -175,9 +216,13 @@ class CropViewModelTest {
     }
 
     private class FakePageFilterProcessor : PageFilterProcessor {
-        override suspend fun generatePreviews(sourceFile: File, maxDimensionPx: Int): Map<FilterType, Bitmap> = emptyMap()
-        override suspend fun generateSinglePreview(sourceFile: File, filter: FilterType, intensity: Int, maxDimensionPx: Int): Bitmap? = null
-        override suspend fun processFullResolution(sourceFile: File, targetFile: File, filter: FilterType, intensity: Int): Boolean = true
+        var lastAppliedIntensity: Int? = null
+        override suspend fun generatePreviews(sourceFile: File, maxDimensionPx: Int, intensity: Int, rotationDegrees: Int): Map<FilterType, Bitmap> = emptyMap()
+        override suspend fun generateSinglePreview(sourceFile: File, filter: FilterType, intensity: Int, maxDimensionPx: Int, rotationDegrees: Int): Bitmap? = null
+        override suspend fun processFullResolution(sourceFile: File, targetFile: File, filter: FilterType, intensity: Int): Boolean {
+            lastAppliedIntensity = intensity
+            return true
+        }
     }
 
     private class FakeDocumentRepository : DocumentRepository {

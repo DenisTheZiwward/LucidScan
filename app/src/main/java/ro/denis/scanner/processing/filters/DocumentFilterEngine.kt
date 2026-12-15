@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.opencv.android.Utils
 import org.opencv.core.Mat
@@ -14,19 +15,21 @@ import java.io.File
 import java.io.FileOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.coroutineContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * OpenCV implementation of [PageFilterProcessor] with cached ~1200px live previews keyed by
- * `page+filter+intensity`. All decoding, OpenCV math, and encoding run on [Dispatchers.Default].
+ * OpenCV implementation of [PageFilterProcessor] with cached live previews keyed by
+ * source identity, algorithm version, filter, intensity, rotation, and target dimension.
+ * All decoding, OpenCV math, and encoding run off the main thread on [Dispatchers.Default].
  */
 @Singleton
 class DocumentFilterEngine @Inject constructor(
     private val openCvInitializer: OpenCvInitializer,
 ) : PageFilterProcessor {
 
-    private val previewCache = object : LruCache<String, Bitmap>(PREVIEW_CACHE_KB) {
+    private val previewCache = object : LruCache<String, Bitmap>(computeCacheSizeKb()) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             max(1, value.byteCount / 1024)
     }
@@ -34,23 +37,86 @@ class DocumentFilterEngine @Inject constructor(
     override suspend fun generatePreviews(
         sourceFile: File,
         maxDimensionPx: Int,
+        intensity: Int,
+        rotationDegrees: Int,
     ): Map<FilterType, Bitmap> = withContext(Dispatchers.Default) {
         if (!sourceFile.exists() || !openCvInitializer.ensureInitialized()) {
             return@withContext emptyMap()
         }
 
-        val baseBitmap = decodeOrientedBitmap(sourceFile, maxDimensionPx)
-            ?: return@withContext emptyMap()
+        val lastMod = sourceFile.lastModified()
+        val safeIntensity = intensity.coerceIn(0, 100)
+        val previews = LinkedHashMap<FilterType, Bitmap>(FilterType.entries.size)
+        val missingFilters = mutableListOf<FilterType>()
+
+        for (filter in FilterType.entries) {
+            coroutineContext.ensureActive()
+            val key = DocumentFilterParams.buildPreviewCacheKey(
+                sourcePath = sourceFile.absolutePath,
+                lastModifiedMillis = lastMod,
+                filter = filter,
+                intensity = safeIntensity,
+                rotationDegrees = rotationDegrees,
+                maxDimensionPx = maxDimensionPx,
+            )
+            val cached = previewCache.get(key)
+            if (cached != null && !cached.isRecycled) {
+                previews[filter] = cached
+            } else {
+                missingFilters += filter
+            }
+        }
+
+        if (missingFilters.isEmpty()) {
+            return@withContext previews
+        }
+
+        val baseBitmap = decodeOrientedBitmap(sourceFile, maxDimensionPx, rotationDegrees)
+            ?: return@withContext previews
+
+        val nonOriginalMissing = missingFilters.filter { it != FilterType.ORIGINAL }
+        if (FilterType.ORIGINAL in missingFilters) {
+            val origKey = DocumentFilterParams.buildPreviewCacheKey(
+                sourcePath = sourceFile.absolutePath,
+                lastModifiedMillis = lastMod,
+                filter = FilterType.ORIGINAL,
+                intensity = 0,
+                rotationDegrees = rotationDegrees,
+                maxDimensionPx = maxDimensionPx,
+            )
+            val origCopy = if (nonOriginalMissing.isNotEmpty()) {
+                baseBitmap.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                baseBitmap
+            }
+            previewCache.put(origKey, origCopy)
+            previews[FilterType.ORIGINAL] = origCopy
+        }
+
+        if (nonOriginalMissing.isEmpty()) {
+            if (baseBitmap !== previews[FilterType.ORIGINAL] && !baseBitmap.isRecycled) {
+                baseBitmap.recycle()
+            }
+            return@withContext previews
+        }
+
         val srcMat = Mat()
         try {
             Utils.bitmapToMat(baseBitmap, srcMat)
-            val previews = LinkedHashMap<FilterType, Bitmap>(FilterType.entries.size)
-            for (filter in FilterType.entries) {
-                if (filter == FilterType.ORIGINAL) {
-                    previews[filter] = baseBitmap.copy(Bitmap.Config.ARGB_8888, false)
-                    continue
-                }
-                val outMat = DocumentFilters.apply(srcMat, filter)
+            if (!baseBitmap.isRecycled && baseBitmap !== previews[FilterType.ORIGINAL]) {
+                baseBitmap.recycle()
+            }
+            for (filter in nonOriginalMissing) {
+                coroutineContext.ensureActive()
+                val key = DocumentFilterParams.buildPreviewCacheKey(
+                    sourcePath = sourceFile.absolutePath,
+                    lastModifiedMillis = lastMod,
+                    filter = filter,
+                    intensity = safeIntensity,
+                    rotationDegrees = rotationDegrees,
+                    maxDimensionPx = maxDimensionPx,
+                )
+                val outMat = DocumentFilters.apply(srcMat, filter, safeIntensity)
                 try {
                     val previewBitmap = Bitmap.createBitmap(
                         outMat.cols(),
@@ -58,6 +124,7 @@ class DocumentFilterEngine @Inject constructor(
                         Bitmap.Config.ARGB_8888,
                     )
                     Utils.matToBitmap(outMat, previewBitmap)
+                    previewCache.put(key, previewBitmap)
                     previews[filter] = previewBitmap
                 } finally {
                     outMat.release()
@@ -66,9 +133,6 @@ class DocumentFilterEngine @Inject constructor(
             previews
         } finally {
             srcMat.release()
-            if (!baseBitmap.isRecycled) {
-                baseBitmap.recycle()
-            }
         }
     }
 
@@ -77,21 +141,29 @@ class DocumentFilterEngine @Inject constructor(
         filter: FilterType,
         intensity: Int,
         maxDimensionPx: Int,
+        rotationDegrees: Int,
     ): Bitmap? = withContext(Dispatchers.Default) {
         if (!sourceFile.exists() || !openCvInitializer.ensureInitialized()) {
             return@withContext null
         }
 
         val safeIntensity = intensity.coerceIn(0, 100)
-        val effectiveIntensityKey = if (filter == FilterType.ORIGINAL) 0 else safeIntensity
-        val cacheKey =
-            "${sourceFile.absolutePath}:${sourceFile.lastModified()}:$filter:$effectiveIntensityKey:$maxDimensionPx"
+        val cacheKey = DocumentFilterParams.buildPreviewCacheKey(
+            sourcePath = sourceFile.absolutePath,
+            lastModifiedMillis = sourceFile.lastModified(),
+            filter = filter,
+            intensity = safeIntensity,
+            rotationDegrees = rotationDegrees,
+            maxDimensionPx = maxDimensionPx,
+        )
         previewCache.get(cacheKey)?.let { cached ->
             if (!cached.isRecycled) return@withContext cached
         }
 
-        val baseBitmap = decodeOrientedBitmap(sourceFile, maxDimensionPx) ?: return@withContext null
-        if (filter == FilterType.ORIGINAL) {
+        coroutineContext.ensureActive()
+        val baseBitmap = decodeOrientedBitmap(sourceFile, maxDimensionPx, rotationDegrees)
+            ?: return@withContext null
+        if (filter == FilterType.ORIGINAL || safeIntensity == 0) {
             previewCache.put(cacheKey, baseBitmap)
             return@withContext baseBitmap
         }
@@ -100,6 +172,10 @@ class DocumentFilterEngine @Inject constructor(
         var outMat: Mat? = null
         try {
             Utils.bitmapToMat(baseBitmap, srcMat)
+            if (!baseBitmap.isRecycled) {
+                baseBitmap.recycle()
+            }
+            coroutineContext.ensureActive()
             outMat = DocumentFilters.apply(srcMat, filter, safeIntensity)
             val resultBitmap = Bitmap.createBitmap(
                 outMat.cols(),
@@ -128,7 +204,8 @@ class DocumentFilterEngine @Inject constructor(
             return@withContext false
         }
 
-        val sourceBitmap = decodeOrientedBitmap(sourceFile, MAX_PROCESSING_DIMENSION_PX)
+        coroutineContext.ensureActive()
+        var sourceBitmap: Bitmap? = decodeOrientedBitmap(sourceFile, MAX_PROCESSING_DIMENSION_PX, extraRotationDegrees = 0)
             ?: return@withContext false
         val srcMat = Mat()
         var outMat: Mat? = null
@@ -136,16 +213,28 @@ class DocumentFilterEngine @Inject constructor(
         val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
         try {
             targetFile.parentFile?.mkdirs()
-            Utils.bitmapToMat(sourceBitmap, srcMat)
-            outMat = DocumentFilters.apply(srcMat, filter, intensity.coerceIn(0, 100))
+            val decodedBmp = sourceBitmap!!
+            Utils.bitmapToMat(decodedBmp, srcMat)
+            if (!decodedBmp.isRecycled) {
+                decodedBmp.recycle()
+            }
+            sourceBitmap = null
 
+            coroutineContext.ensureActive()
+            outMat = DocumentFilters.apply(srcMat, filter, intensity.coerceIn(0, 100))
+            srcMat.release()
+
+            val matOut = outMat!!
             resultBitmap = Bitmap.createBitmap(
-                outMat.cols(),
-                outMat.rows(),
+                matOut.cols(),
+                matOut.rows(),
                 Bitmap.Config.ARGB_8888,
             )
-            Utils.matToBitmap(outMat, resultBitmap)
+            Utils.matToBitmap(matOut, resultBitmap)
+            matOut.release()
+            outMat = null
 
+            coroutineContext.ensureActive()
             FileOutputStream(tempFile).use { stream ->
                 if (!resultBitmap.compress(Bitmap.CompressFormat.JPEG, OUTPUT_JPEG_QUALITY, stream)) {
                     return@withContext false
@@ -164,21 +253,27 @@ class DocumentFilterEngine @Inject constructor(
             if (resultBitmap != null && !resultBitmap.isRecycled) {
                 resultBitmap.recycle()
             }
-            if (!sourceBitmap.isRecycled) {
-                sourceBitmap.recycle()
+            val remainingSrc = sourceBitmap
+            if (remainingSrc != null && !remainingSrc.isRecycled) {
+                remainingSrc.recycle()
             }
         }
+    }
+
+    fun clearPreviewCache() {
+        previewCache.evictAll()
     }
 
     private fun decodeOrientedBitmap(
         sourceFile: File,
         maxDimensionPx: Int,
+        extraRotationDegrees: Int,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val sampleSize = computeInSampleSize(
+        val sampleSize = DocumentFilterParams.computeInSampleSize(
             width = bounds.outWidth,
             height = bounds.outHeight,
             maxDimension = maxDimensionPx,
@@ -191,7 +286,7 @@ class DocumentFilterEngine @Inject constructor(
 
         var oriented: Bitmap? = null
         try {
-            val rotation = readExifRotationDegrees(sourceFile)
+            val rotation = ((readExifRotationDegrees(sourceFile) + extraRotationDegrees) % 360 + 360) % 360
             oriented = if (rotation != 0) {
                 val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
                 Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
@@ -229,20 +324,6 @@ class DocumentFilterEngine @Inject constructor(
         }
     }
 
-    private fun computeInSampleSize(
-        width: Int,
-        height: Int,
-        maxDimension: Int,
-    ): Int {
-        var inSampleSize = 1
-        while ((width / (inSampleSize * 2)) >= maxDimension ||
-            (height / (inSampleSize * 2)) >= maxDimension
-        ) {
-            inSampleSize *= 2
-        }
-        return inSampleSize
-    }
-
     private fun readExifRotationDegrees(file: File): Int = try {
         val orientation = ExifInterface(file.absolutePath).getAttributeInt(
             ExifInterface.TAG_ORIENTATION,
@@ -259,8 +340,14 @@ class DocumentFilterEngine @Inject constructor(
     }
 
     private companion object {
-        const val PREVIEW_CACHE_KB = 48 * 1024
+        const val MIN_CACHE_KB = 16 * 1024
+        const val MAX_CACHE_KB = 32 * 1024
         const val MAX_PROCESSING_DIMENSION_PX = 4096
         const val OUTPUT_JPEG_QUALITY = 92
+
+        fun computeCacheSizeKb(): Int {
+            val eighthHeapKb = (Runtime.getRuntime().maxMemory() / 8L / 1024L).toInt()
+            return eighthHeapKb.coerceIn(MIN_CACHE_KB, MAX_CACHE_KB)
+        }
     }
 }
